@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x8q8zsFtzKGTPXYGLs/8D7DdII72SkqF85/R9d0P0u8='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xqY6xuV0gw3UdEUpLLsNSoZumCGcufFao4ePoI4gbk4='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -343,7 +343,7 @@
 (() => {
 /** Browser adapter; bundle this into the existing inline game only after real project setup. */
 class PiheraRankingClient {
- constructor({projectUrl,publicKey,onRankings=()=>{},onStatus=()=>{},fetch:request=globalThis.fetch,WebSocket:Socket=globalThis.WebSocket,clock=()=>Date.now()}){
+ constructor({projectUrl,publicKey,onRankings=()=>{},onStatus=()=>{},fetch:request=(...args)=>globalThis.fetch(...args),WebSocket:Socket=globalThis.WebSocket,clock=()=>Date.now()}){
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(projectUrl))throw Error('invalid_project_url');
   let safe=typeof publicKey==='string'&&publicKey.startsWith('sb_publishable_');
   if(!safe&&typeof publicKey==='string'&&publicKey.startsWith('eyJ')){
@@ -366,7 +366,7 @@ class PiheraRankingClient {
    }
    const rows=[...best.values()].sort((a,b)=>b.survivalMs-a.survivalMs||a.studentId.localeCompare(b.studentId)).slice(0,10);
    this.onRankings(rows.map(row=>({studentId:row.studentId,seconds:row.survivalMs/1000})));this.onStatus('online');return rows;
-  }catch(error){this.onStatus('offline');throw error}
+  }catch(error){console.warn('PIHERA ranking connection:',error?.name,error?.message);this.onStatus('offline');throw error}
  }
  scheduleRefresh(){clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>this.refresh().catch(()=>{}),150)}
  connect(){
