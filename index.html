@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#070b16" />
+<title>PIHERA</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#070b16;
+    --panel:rgba(15,22,40,.88);
+    --panel2:rgba(8,12,24,.92);
+    --text:#f4f7ff;
+    --sub:#96a2bd;
+    --border:rgba(255,255,255,.1);
+    --accent:#7c5cff;
+    --green:#47e6a6;
+    --red:#ff5f79;
+    --yellow:#ffd35a;
+  }
+  html,body{
+    width:100%; height:100%; margin:0; overflow:hidden;
+    font-family:Inter, Pretendard, "Noto Sans KR", Arial, sans-serif;
+    background:
+      radial-gradient(circle at 20% 15%, rgba(124,92,255,.14), transparent 28%),
+      radial-gradient(circle at 80% 85%, rgba(0,220,255,.10), transparent 30%),
+      var(--bg);
+    color:var(--text);
+  }
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+
+  #app{width:100%;height:100%;position:relative}
+  .screen{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:24px;
+  }
+  .hidden{display:none!important}
+
+  .card{
+    width:min(560px,94vw);
+    padding:34px;
+    border:1px solid var(--border);
+    border-radius:28px;
+    background:linear-gradient(180deg,rgba(19,27,48,.95),rgba(8,12,24,.96));
+    box-shadow:0 24px 80px rgba(0,0,0,.45);
+    backdrop-filter:blur(18px);
+  }
+  .lobby-screen{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px) minmax(0,1fr);
+    column-gap:24px;padding:24px 16px;overflow-y:auto;align-content:center;
+  }
+  .lobby-screen > .card{grid-column:2;grid-row:1;width:100%;min-width:0}
+  .lobby-screen > .ranking-board{grid-column:3;grid-row:1;justify-self:end;width:min(350px,100%);min-width:0}
+  .ranking-board{
+    flex:0 1 350px;width:350px;min-width:280px;padding:26px;
+    border:1px solid var(--border);border-radius:24px;
+    background:linear-gradient(160deg,rgba(24,30,55,.95),rgba(8,12,24,.96));
+    box-shadow:0 24px 80px rgba(0,0,0,.3);
+  }
+  .ranking-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+  .ranking-heading h2{margin:0;font-size:23px;letter-spacing:-.6px}
+  .ranking-tag{border:0;background:none;padding:8px 0 8px 8px;user-select:none;font-size:10px;letter-spacing:1.5px;color:var(--yellow);font-weight:800}
+  .ranking-scroll{max-height:430px;overflow-y:auto}
+  .ranking-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  .ranking-table th{font-size:12px;color:var(--sub);font-weight:600;padding:0 0 12px;text-align:left;border-bottom:1px solid var(--border)}
+  .ranking-table td{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+  .ranking-table th:last-child,.ranking-table td:last-child{text-align:right}
+  .ranking-table th:first-child{width:40px}
+  .ranking-table td:first-child{color:var(--sub);font-size:12px;font-weight:800}
+  .ranking-table tr:nth-child(1) td:first-child{color:var(--yellow)}
+  .ranking-table tr:nth-child(2) td:first-child{color:#c2cee2}
+  .ranking-table tr:nth-child(3) td:first-child{color:#ddaa83}
+  .ranking-table strong{font-size:18px;color:#f4f7ff}
+  .ranking-unit{font-size:12px;color:var(--sub);margin-left:4px}
+  .ranking-table .ranking-empty{text-align:center;padding:38px 0;color:var(--sub);font-size:13px;font-weight:400}
+  .ranking-actions{display:none;gap:8px;margin-top:18px}
+  .ranking-manage .ranking-actions{display:flex}
+  .ranking-select input{display:none}
+  .ranking-manage .ranking-select input{display:inline-block}
+  .ranking-select{cursor:default!important}
+  .ranking-manage .ranking-select{cursor:pointer!important}
+  .ranking-actions button{flex:1;padding:10px 8px;font-size:12px;border-radius:10px}
+  .ranking-actions button:disabled{opacity:.35;cursor:default}
+  .ranking-actions .ranking-reset{color:#ff8da0;border-color:rgba(255,95,121,.25)}
+  .ranking-select{display:inline-flex;align-items:center;gap:7px;cursor:pointer;min-height:24px}
+  .ranking-select input{margin:0;width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+  .ranking-table th:first-child{width:62px}
+  .ranking-table tr:has(input:checked){background:rgba(124,92,255,.08)}
+  .ranking-note{margin:16px 0 0;color:var(--sub);font-size:11px;line-height:1.7}
+  @media(max-width:1200px){
+    .lobby-screen{display:flex;flex-direction:column;justify-content:flex-start;padding:24px 16px;gap:18px}
+    .lobby-screen > .card{flex:none;width:min(560px,100%)}
+    .lobby-screen > .ranking-board{flex:none;width:min(560px,100%);min-width:0}
+    .ranking-scroll{max-height:300px}
+  }
+  @media(min-width:1201px) and (max-height:620px){
+    .lobby-screen{align-items:start;align-content:start}
+  }
+  .logo{
+    width:72px;height:72px;border-radius:50%;margin:0 auto 18px;
+    background:radial-gradient(circle at 35% 35%,#fff 0 7%,#8a72ff 9% 35%,#4a2de1 36% 100%);
+    box-shadow:0 0 40px rgba(124,92,255,.55);
+  }
+  h1{font-size:clamp(36px,6vw,72px);margin:0;text-align:center;letter-spacing:-2px;line-height:1}
+  .subtitle{text-align:center;color:var(--sub);margin:14px 0 28px;font-size:15px}
+  .primary{
+    width:100%;border:0;border-radius:16px;padding:15px 18px;font-weight:800;color:white;
+    background:linear-gradient(135deg,#8c6cff,#5d4eea);
+    box-shadow:0 10px 30px rgba(93,78,234,.28);
+  }
+  .primary:hover{filter:brightness(1.08)}
+  .ghost{
+    border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,.035);
+    color:var(--text);padding:12px 14px;
+  }
+
+  .setup-title{font-size:28px;font-weight:900;margin-bottom:6px}
+  .setup-sub{font-size:14px;color:var(--sub);margin-bottom:24px}
+  .field{margin-bottom:20px}
+  .label{display:block;font-size:13px;color:#b7c1d9;margin-bottom:9px;font-weight:700}
+  input[type="text"]{
+    width:100%;border:1px solid var(--border);background:rgba(255,255,255,.045);color:white;
+    border-radius:14px;padding:14px 15px;outline:none;
+  }
+  input[type="text"]:focus{border-color:#7c5cff;box-shadow:0 0 0 3px rgba(124,92,255,.12)}
+
+  .colors{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+  .color-btn{
+    aspect-ratio:1;border-radius:50%;border:3px solid transparent;padding:0;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.2);
+  }
+  .color-btn.selected{
+    border-color:white; transform:scale(1.08);
+    box-shadow:0 0 0 3px rgba(255,255,255,.18),0 0 26px currentColor;
+  }
+  .setup-actions{display:grid;grid-template-columns:110px 1fr;gap:10px;margin-top:28px}
+
+  #gameScreen{padding:0;display:block}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  #hud{
+    position:absolute;left:20px;right:20px;top:18px;z-index:3;
+    display:flex;justify-content:space-between;gap:18px;pointer-events:none;
+  }
+  .hud-group{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .hud-pill{
+    padding:10px 13px;border:1px solid var(--border);border-radius:14px;
+    background:rgba(7,11,22,.92);
+    box-shadow:0 10px 30px rgba(0,0,0,.15);
+    min-width:100px;
+  }
+  .hud-label{display:block;color:var(--sub);font-size:10px;letter-spacing:.9px;text-transform:uppercase}
+  .hud-value{display:block;font-weight:900;font-size:18px;margin-top:1px}
+  #grazePill{border-color:rgba(255,211,90,.35)}
+  #grazePill.active{
+    background:rgba(112,84,4,.6);border-color:#ffd35a;
+    box-shadow:0 0 24px rgba(255,211,90,.16);
+  }
+  #bombPill.ready{border-color:rgba(71,230,166,.38)}
+  #bombPill.used{opacity:.45}
+
+  #effectStatus{transition:opacity .16s ease}
+
+  #stageBanner{
+    position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:5;
+    font-size:clamp(26px,4vw,54px);font-weight:1000;letter-spacing:-1px;
+    opacity:0;pointer-events:none;text-shadow:0 6px 30px rgba(0,0,0,.5);
+  }
+  #stageBanner.show{animation:banner 2.2s ease}
+  @keyframes banner{
+    0%{opacity:0;transform:translate(-50%,-10px) scale(.96)}
+    15%,65%{opacity:1;transform:translate(-50%,0) scale(1)}
+    100%{opacity:0;transform:translate(-50%,8px) scale(1.02)}
+  }
+
+  #bombOverlay{
+    position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;
+    background:radial-gradient(circle at center,rgba(255,255,255,.16),rgba(84,217,255,.05) 38%,transparent 70%);
+  }
+  #bombOverlay.active{animation:bombFlash 1s ease}
+  @keyframes bombFlash{
+    0%{opacity:0}.15%{opacity:1}35%{opacity:.38}100%{opacity:0}
+  }
+
+  #gameOverScreen{background:rgba(3,6,14,.72);backdrop-filter:blur(10px);z-index:20}
+  .result-title{text-align:center;font-size:42px;font-weight:1000;margin-bottom:8px}
+  .result-sub{text-align:center;color:var(--sub);margin-bottom:24px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
+  .stat{padding:18px 12px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:16px;text-align:center}
+  .stat span{display:block;color:var(--sub);font-size:11px;margin-bottom:5px}
+  .stat strong{font-size:21px}
+  .result-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+  #tips{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;
+    color:rgba(220,228,247,.6);font-size:12px;pointer-events:none;white-space:nowrap;
+  }
+
+  @media (max-width:760px){
+    .card{padding:24px;border-radius:22px}
+    .colors{grid-template-columns:repeat(6,1fr)}
+    #hud{left:10px;right:10px;top:10px}
+    .hud-pill{min-width:auto;padding:8px 10px}
+    .hud-value{font-size:15px}
+    #tips{font-size:10px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <section id="titleScreen" class="screen lobby-screen">
+    <div class="card">
+      <div class="logo"></div>
+      <h1>PIHERA</h1>
+      <div class="subtitle">탄막을 피하고, 최대한 오래 살아남으세요.</div>
+      <button id="goSetupBtn" class="primary">게임 시작</button>
+    </div>
+    <aside class="ranking-board" aria-labelledby="titleScreenHeading">
+      <div class="ranking-heading"><h2 id="titleScreenHeading">생존 랭킹</h2><button type="button" class="ranking-tag" data-ranking-unlock>TOP 10</button></div>
+      <div class="ranking-scroll"><table class="ranking-table" aria-label="생존 시간 순위">
+        <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
+        <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
+      </table></div>
+      <div class="ranking-actions">
+        <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
+        <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
+      </div>
+      
+    </aside>
+  </section>
+
+  <section id="setupScreen" class="screen lobby-screen hidden">
+    <div class="card">
+      <div class="setup-title">플레이 설정</div>
+      <div class="setup-sub">학번과 플레이어 색상을 선택하세요. 20초부터 15초마다 새 패턴 등장 · 110초부터 복합 패턴</div>
+
+      <div class="field">
+        <label class="label" for="studentId">학번</label>
+        <input id="studentId" type="text" inputmode="numeric" maxlength="10" placeholder="예: 20515" />
+      </div>
+
+      <div class="field">
+        <div class="label">플레이어 공 색상</div>
+        <div class="colors" id="colorPicker"></div>
+      </div>
+
+<div class="setup-actions">
+        <button id="backBtn" class="ghost">뒤로</button>
+        <button id="startGameBtn" class="primary">시작</button>
+      </div>
+    </div>
+    <aside class="ranking-board" aria-labelledby="setupScreenHeading">
+      <div class="ranking-heading"><h2 id="setupScreenHeading">생존 랭킹</h2><button type="button" class="ranking-tag" data-ranking-unlock>TOP 10</button></div>
+      <div class="ranking-scroll"><table class="ranking-table" aria-label="생존 시간 순위">
+        <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
+        <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
+      </table></div>
+      <div class="ranking-actions">
+        <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
+        <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
+      </div>
+      
+    </aside>
+  </section>
+
+  <section id="gameScreen" class="screen hidden">
+    <canvas id="gameCanvas"></canvas>
+    <div id="bombOverlay"></div>
+    <div id="stageBanner"></div>
+
+    <div id="hud">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span class="hud-label">SCORE</span>
+          <span class="hud-value" id="scoreText">0</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">TIME</span>
+          <span class="hud-value" id="timeText">00:00.00</span>
+        </div>
+        <div id="grazePill" class="hud-pill">
+          <span class="hud-label">NEAR MISS BONUS</span>
+          <span class="hud-value" id="grazeText">×1.0</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div id="bombPill" class="hud-pill ready">
+          <span class="hud-label">AUTO SHIELD</span>
+          <span class="hud-value" id="bombText">무적 3 / 3</span>
+        </div>
+        <div class="hud-pill"><span class="hud-label">SPACE</span><span class="hud-value" id="dashText">대시 READY</span></div>
+      </div>
+    </div>
+
+    <div id="effectStatus" style="position:absolute;left:50%;top:100px;transform:translateX(-50%);z-index:4;text-align:center;color:#ffd35a;font-weight:800;pointer-events:none"></div>
+    <div id="tips">이동: WASD / 방향키 · 대시: SPACE · 무적: 피격 시 자동 (3회, 각 1초)</div>
+  </section>
+
+  <section id="gameOverScreen" class="screen hidden">
+    <div class="card">
+      <div class="result-title">GAME OVER</div>
+      <div class="result-sub" id="resultStudent">학번 -</div>
+      <div class="stats">
+        <div class="stat"><span>최종 점수</span><strong id="finalScore">0</strong></div>
+        <div class="stat"><span>생존 시간</span><strong id="finalTime">0.00초</strong></div>
+        <div class="stat"><span>근접 회피</span><strong id="finalGraze">0회</strong></div>
+      </div>
+      <div class="result-actions">
+        <button id="toTitleBtn" class="ghost">처음으로</button>
+        <button id="retryBtn" class="primary">다시 하기</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const titleScreen = document.getElementById('titleScreen');
+  const setupScreen = document.getElementById('setupScreen');
+  const gameScreen = document.getElementById('gameScreen');
+  const gameOverScreen = document.getElementById('gameOverScreen');
+
+  const goSetupBtn = document.getElementById('goSetupBtn');
+  const backBtn = document.getElementById('backBtn');
+  const startGameBtn = document.getElementById('startGameBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const toTitleBtn = document.getElementById('toTitleBtn');
+
+  const studentIdInput = document.getElementById('studentId');
+  const colorPicker = document.getElementById('colorPicker');
+
+  const scoreText = document.getElementById('scoreText');
+  const timeText = document.getElementById('timeText');
+  const grazeText = document.getElementById('grazeText');
+  const grazePill = document.getElementById('grazePill');
+  const bombText = document.getElementById('bombText');
+  const bombPill = document.getElementById('bombPill');
+  const dashText = document.getElementById('dashText');
+  const stageBanner = document.getElementById('stageBanner');
+  const bombOverlay = document.getElementById('bombOverlay');
+
+  const finalScore = document.getElementById('finalScore');
+  const finalTime = document.getElementById('finalTime');
+  const finalGraze = document.getElementById('finalGraze');
+  const resultStudent = document.getElementById('resultStudent');
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d',{alpha:false,desynchronized:true});
+
+  const COLORS = ['#5EE7FF','#8A6CFF','#FF5F79','#FFD35A','#47E6A6','#FF8C42'];
+  let selectedColor = COLORS[0];
+
+
+  COLORS.forEach((color, i) => {
+    const b = document.createElement('button');
+    b.className = 'color-btn' + (i === 0 ? ' selected' : '');
+    b.style.background = color;
+    b.style.color = color;
+    b.dataset.color = color;
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.color-btn').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      selectedColor = color;
+    });
+    colorPicker.appendChild(b);
+  });
+
+
+
+  const RANKING_KEY='pihera.survival.ranking.v1';
+  function normalizeRankings(records){
+    const best=new Map();
+    if(!Array.isArray(records)) return [];
+    for(const row of records){
+      if(!row || typeof row.studentId!=='string' || !/^\d{1,10}$/.test(row.studentId) || row.studentId==='00000' ||
+        typeof row.seconds!=='number' || !Number.isFinite(row.seconds) || row.seconds<0) continue;
+      if(!best.has(row.studentId) || row.seconds>best.get(row.studentId).seconds)
+        best.set(row.studentId,{studentId:row.studentId,seconds:row.seconds});
+    }
+    return [...best.values()].sort((a,b)=>b.seconds-a.seconds||a.studentId.localeCompare(b.studentId)).slice(0,10);
+  }
+  function loadRankings(){
+    try{return normalizeRankings(JSON.parse(localStorage.getItem(RANKING_KEY)||'[]'));}
+    catch{return [];}
+  }
+  let rankings=loadRankings();
+  const selectedRankings=new Set();
+  let rankingManageOpen=false, rankingTapCount=0, rankingLastTap=0, rankingTapTarget=null;
+  function setRankingManagement(open){
+    rankingManageOpen=open;
+    rankingTapCount=0;rankingTapTarget=null;
+    if(!open) selectedRankings.clear();
+    for(const board of document.querySelectorAll('.ranking-board')) board.classList.toggle('ranking-manage',open);
+    updateRankingControls();
+  }
+  for(const tag of document.querySelectorAll('[data-ranking-unlock]')){
+    tag.onclick=()=>{
+      const now=performance.now();
+      if(rankingTapTarget!==tag || now-rankingLastTap>1000) rankingTapCount=0;
+      rankingTapTarget=tag;rankingLastTap=now;rankingTapCount++;
+      if(rankingTapCount===4) setRankingManagement(!rankingManageOpen);
+    };
+    tag.onblur=()=>{rankingTapCount=0;rankingTapTarget=null;};
+  }
+  function persistRankings(){
+    try{localStorage.setItem(RANKING_KEY,JSON.stringify(rankings));}catch{}
+  }
+  function updateRankingControls(){
+    for(const checkbox of document.querySelectorAll('[data-ranking-select]'))
+      checkbox.checked=selectedRankings.has(checkbox.dataset.studentId);
+    for(const button of document.querySelectorAll('[data-ranking-delete]')){
+      button.disabled=selectedRankings.size===0;
+      button.textContent=selectedRankings.size ? '선택 삭제 ('+selectedRankings.size+')' : '선택 삭제';
+    }
+    for(const button of document.querySelectorAll('[data-ranking-reset]')) button.disabled=!rankings.length;
+  }
+  function deleteSelectedRankings(){
+    if(!selectedRankings.size) return;
+    rankings=rankings.filter(entry=>!selectedRankings.has(entry.studentId));
+    selectedRankings.clear();persistRankings();renderRankings();
+  }
+  function resetRankings(){
+    if(!rankings.length || !window.confirm('랭킹 기록을 모두 초기화할까요?')) return;
+    rankings=[];selectedRankings.clear();persistRankings();renderRankings();
+  }
+  function renderRankings(){
+    for(const id of selectedRankings) if(!rankings.some(entry=>entry.studentId===id)) selectedRankings.delete(id);
+    for(const body of document.querySelectorAll('[data-ranking-body]')){
+      body.replaceChildren();
+      if(!rankings.length){
+        const row=document.createElement('tr'), cell=document.createElement('td');
+        cell.colSpan=3;cell.className='ranking-empty';cell.textContent='아직 등록된 기록이 없어요.';
+        row.appendChild(cell);body.appendChild(row);continue;
+      }
+      rankings.forEach((entry,index)=>{
+        const row=document.createElement('tr');
+        const rank=document.createElement('td'), id=document.createElement('td'), time=document.createElement('td');
+        const value=document.createElement('strong'), unit=document.createElement('span');
+        const label=document.createElement('label'), checkbox=document.createElement('input'), number=document.createElement('span');
+        label.className='ranking-select';checkbox.type='checkbox';
+        checkbox.dataset.rankingSelect='';checkbox.dataset.studentId=entry.studentId;
+        checkbox.setAttribute('aria-label',entry.studentId+' 학번 기록 선택');
+        checkbox.checked=selectedRankings.has(entry.studentId);
+        checkbox.onchange=()=>{
+          if(checkbox.checked) selectedRankings.add(entry.studentId);
+          else selectedRankings.delete(entry.studentId);
+          updateRankingControls();
+        };
+        number.textContent=String(index+1);label.appendChild(checkbox);label.appendChild(number);rank.appendChild(label);
+        id.textContent=entry.studentId;
+        value.textContent=entry.seconds.toFixed(2);unit.textContent='초';unit.className='ranking-unit';
+        time.appendChild(value);time.appendChild(unit);
+        row.appendChild(rank);row.appendChild(id);row.appendChild(time);body.appendChild(row);
+      });
+    }
+    updateRankingControls();
+  }
+  function saveRanking(){
+    if(player.testInvincible || !/^\d{1,10}$/.test(studentId)) return;
+    rankings=normalizeRankings([...rankings,{studentId,seconds:elapsed}]);
+    persistRankings();
+    renderRankings();
+  }
+  for(const button of document.querySelectorAll('[data-ranking-delete]')) button.onclick=deleteSelectedRankings;
+  for(const button of document.querySelectorAll('[data-ranking-reset]')) button.onclick=resetRankings;
+  renderRankings();
+
+  function showScreen(target){
+    setRankingManagement(false);
+    if(target===titleScreen || target===setupScreen) renderRankings();
+    [titleScreen, setupScreen, gameScreen, gameOverScreen].forEach(s => s.classList.add('hidden'));
+    target.classList.remove('hidden');
+  }
+
+  goSetupBtn.onclick = () => showScreen(setupScreen);
+  backBtn.onclick = () => showScreen(titleScreen);
+  toTitleBtn.onclick = () => showScreen(titleScreen);
+
+  let W = 1280, H = 720, dpr = 1;
+  let renderScale=1, frameTotal=0, frameSamples=0, lastQualityChange=0;
+  function resize(){
+    dpr = Math.min(window.devicePixelRatio || 1, 1)*renderScale;
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function adaptRendering(frameMs,now){
+    if(frameMs<=0 || frameMs>250) return;
+    frameTotal+=frameMs;frameSamples++;
+    if(frameSamples<60) return;
+    const average=frameTotal/frameSamples;
+    frameTotal=0;frameSamples=0;
+    if(average>24 && renderScale>0.65 && now-lastQualityChange>3000){
+      renderScale=Math.max(0.65,Math.round(renderScale*0.85*100)/100);
+      lastQualityChange=now;resize();
+    }
+  }
+
+  const keys = {};
+  let rHeldSince = null;
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if(k === 'r' && running){
+      e.preventDefault();
+      if(rHeldSince === null) rHeldSince = performance.now();
+    }
+    keys[k] = true;
+    if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+    if(e.code === 'Space' && running && !e.repeat) useDash();
+  }, {passive:false});
+  window.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    keys[k] = false;
+    if(k === 'r') rHeldSince = null;
+  });
+  window.addEventListener('blur', () => {
+    for(const key in keys) delete keys[key];
+    rHeldSince = null;
+  });
+
+  let player, bullets, particles;
+  let running = false;
+  let lastTime = 0;
+  let startTime = 0;
+  let elapsed = 0;
+  let score = 0;
+  let grazeCount = 0;
+  let spawnTimer = 0;
+  let ringTimer = 0;
+  let sideTimer = 0;
+  let spiralTimer = 0;
+  let burstTimer = 0;
+  let stage = 0;
+  let enemyColors = [];
+  let studentId = '';
+  let animationId = 0;
+  let patternCountBudget = {};
+  let initialBulletBudget = 0;
+  let specialTimer = 0, returnTimer = 0;
+  let reverseActive = false, rotationAngle = 0;
+  let effectSlot = -1;
+  let rotationCycle = null, rotationPlan = [];
+  const PATTERN_NAMES = ['튕겨지는 공','조작 반전','랜덤 회전','가속탄 등장','투명탄 등장','회귀 탄막'];
+  function patternEnabled(index){ return stage === index || stage === 7; }
+  const effectStatus = document.getElementById('effectStatus');
+
+  const PLAYER_RADIUS = 14;
+  const HIT_RADIUS = PLAYER_RADIUS * 0.9;
+
+  function resetGame(){
+    frameTotal=0;frameSamples=0;
+    eventGeometry=null;
+    stageBanner.classList.remove('show');
+    stageBanner.textContent = '';
+    bombOverlay.classList.remove('active');
+    rHeldSince = null;
+    specialTimer = returnTimer = 0;
+    reverseActive = false; rotationAngle = 0; effectSlot = -1;
+    rotationCycle = null; rotationPlan = [];
+    setGameText(effectStatus,'');
+    effectStatus.style.opacity = '1';
+    for(const key in keys) delete keys[key];
+    bullets = [];
+    particles = [];
+    player = {
+      x: W/2,
+      y: H/2,
+      r: PLAYER_RADIUS,
+      speed: 295,
+      color: selectedColor,
+      shieldsLeft: 3,
+      dashReadyAt: 0,
+      facingX: 0, facingY: -1,
+      testInvincible: studentId === '00000',
+      invincibleUntil: 0
+    };
+    enemyColors = COLORS.filter(c => c !== selectedColor);
+    lastTime = performance.now();
+    startTime = lastTime;
+    elapsed = 0;
+    score = 0;
+    grazeCount = 0;
+    spawnTimer = ringTimer = sideTimer = spiralTimer = burstTimer = 0;
+    stage = 0;
+    patternCountBudget = {};
+    initialBulletBudget = 0;
+    bombText.textContent = '무적 3 / 3';
+    setGameText(dashText,'대시 READY');
+    bombPill.className = 'hud-pill ready';
+    setGameText(scoreText,'0');
+    setGameText(timeText,'00:00.00');
+    setGameText(grazeText,'×1.0');
+    grazePill.classList.remove('active');
+  }
+
+  function randomEnemyColor(){
+    return enemyColors[(Math.random() * enemyColors.length) | 0];
+  }
+
+  function addBullet(x,y,vx,vy,r=7,color=randomEnemyColor(), life=12, extra={}){
+    // Retain 85% of initial bullets across every pattern, without rounding up each volley.
+    {
+      initialBulletBudget += 0.85;
+      if(initialBulletBudget < 1 - 1e-9) return;
+      initialBulletBudget = Math.max(0, initialBulletBudget - 1);
+    }
+    bullets.push({
+      x,y,vx,vy,r,color,life,
+      grazed:false,
+      age:0, blink:false, accelerating:false, returning:false,
+      ...extra
+    });
+  }
+
+  function aimAtPlayer(x,y,speed,spread=0){
+    const a = Math.atan2(player.y-y, player.x-x) + spread;
+    return [Math.cos(a)*speed, Math.sin(a)*speed];
+  }
+
+  function spawnEdgeAimed(count, speed){
+    for(let i=0;i<count;i++){
+      const side = (Math.random()*4)|0;
+      let x,y;
+      if(side===0){ x=Math.random()*W; y=-20; }
+      else if(side===1){ x=W+20; y=Math.random()*H; }
+      else if(side===2){ x=Math.random()*W; y=H+20; }
+      else { x=-20; y=Math.random()*H; }
+      const spread = (Math.random()-.5)*0.55;
+      const [vx,vy] = aimAtPlayer(x,y,speed,spread);
+      addBullet(x,y,vx,vy,5+Math.random()*4);
+    }
+  }
+
+  function spawnRing(speed, count, sourceX, sourceY, phase=0){
+    for(let i=0;i<count;i++){
+      const a = phase + Math.PI*2*i/count;
+      addBullet(sourceX,sourceY,Math.cos(a)*speed,Math.sin(a)*speed,6.2);
+    }
+  }
+
+  function spawnCornerFans(speed, count){
+    const corners = [[0,0],[W,0],[W,H],[0,H]];
+    const c = corners[(Math.random()*corners.length)|0];
+    const base = Math.atan2(player.y-c[1],player.x-c[0]);
+    for(let i=0;i<count;i++){
+      const spread = (i-(count-1)/2)*0.13;
+      addBullet(c[0],c[1],Math.cos(base+spread)*speed,Math.sin(base+spread)*speed,6.5);
+    }
+  }
+
+  function spawnWall(side, count, speed){
+    for(let i=0;i<count;i++){
+      const gapBias = (i+0.5)/count;
+      let x,y,vx,vy;
+      if(side===0){
+        x=gapBias*W; y=-10; vx=(Math.random()-.5)*25; vy=speed;
+      }else if(side===1){
+        x=W+10; y=gapBias*H; vx=-speed; vy=(Math.random()-.5)*25;
+      }else if(side===2){
+        x=gapBias*W; y=H+10; vx=(Math.random()-.5)*25; vy=-speed;
+      }else{
+        x=-10; y=gapBias*H; vx=speed; vy=(Math.random()-.5)*25;
+      }
+      if(Math.random()<0.18) continue; // 랜덤 빈틈
+      addBullet(x,y,vx,vy,5.5);
+    }
+  }
+
+  function emitParticle(x,y,color,amount=8){
+    for(let i=0;i<amount;i++){
+      const a=Math.random()*Math.PI*2;
+      const sp=40+Math.random()*120;
+      particles.push({
+        x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
+        life:.35+Math.random()*.45,max:.8,
+        r:1.5+Math.random()*3,color
+      });
+    }
+  }
+
+  function useBomb(now){
+    if(player.shieldsLeft <= 0 || player.testInvincible || now < player.invincibleUntil) return false;
+    player.shieldsLeft--;
+    player.invincibleUntil = now + 1000;
+    bombText.textContent = '무적 ' + player.shieldsLeft + ' / 3';
+    bombPill.className = 'hud-pill ' + (player.shieldsLeft > 0 ? 'ready' : 'used');
+    bombOverlay.classList.remove('active');
+    void bombOverlay.offsetWidth;
+    bombOverlay.classList.add('active');
+    emitParticle(player.x,player.y,player.color,30);
+    return true;
+  }
+
+  function movementDirection(){
+    let dx=0,dy=0;
+    if(keys['arrowleft']||keys['a']) dx--;
+    if(keys['arrowright']||keys['d']) dx++;
+    if(keys['arrowup']||keys['w']) dy--;
+    if(keys['arrowdown']||keys['s']) dy++;
+    const length=Math.hypot(dx,dy);
+    if(length){ dx/=length; dy/=length; player.facingX=dx; player.facingY=dy; }
+    return {dx,dy};
+  }
+
+  function worldDirection(dx,dy){
+    if(reverseActive){dx=-dx;dy=-dy;}
+    const c=Math.cos(rotationAngle), sn=Math.sin(rotationAngle);
+    return {dx:dx*c+dy*sn,dy:-dx*sn+dy*c};
+  }
+
+  function useDash(){
+    const now=performance.now();
+    if(!running || now<player.dashReadyAt) return;
+    let {dx,dy}=movementDirection();
+    if(!dx&&!dy){dx=player.facingX;dy=player.facingY;}
+    const direction=worldDirection(dx,dy);
+    emitParticle(player.x,player.y,player.color,10);
+    player.x=Math.max(player.r,Math.min(W-player.r,player.x+direction.dx*134.4));
+    player.y=Math.max(player.r,Math.min(H-player.r,player.y+direction.dy*134.4));
+    player.dashReadyAt=now+1200;
+    emitParticle(player.x,player.y,player.color,14);
+    // Only the landing position collides; the path is skipped.
+    updateBullets(0,now);
+  }
+
+  function announce(text){
+    stageBanner.textContent = text;
+    stageBanner.classList.remove('show');
+    void stageBanner.offsetWidth;
+    stageBanner.classList.add('show');
+  }
+
+  function randomRotation(local, cycle){
+    if(rotationCycle !== cycle){
+      rotationCycle = cycle;
+      rotationPlan = [0];
+      const sign = Math.random()<0.5 ? -1 : 1;
+      let sector=1;
+      for(let i=0;i<9;i++){
+        if(i>0){
+          const choices=[sector-1,sector+1].filter(value=>value>=1&&value<=5);
+          sector=choices[Math.floor(Math.random()*choices.length)];
+        }
+        rotationPlan.push(sign*sector*Math.PI/3);
+      }
+    }
+    if(local>=10) return 0;
+    const tick=Math.floor(Math.max(0,local));
+    const from=rotationPlan[tick], to=tick===9 ? 0 : rotationPlan[tick+1];
+    // Use the full second for each turn, with gentle acceleration and deceleration.
+    const progress=Math.max(0,Math.min(1,local-tick));
+    const eased=progress*progress*progress*(progress*(progress*6-15)+10);
+    return from+(to-from)*eased;
+  }
+
+  function setGameText(element,value){
+    if(element.textContent!==value) element.textContent=value;
+  }
+
+  function updateDifficulty(){
+    const nextStage = elapsed < 20 ? 0 : Math.min(7,1+Math.floor((elapsed-20)/15));
+    if(nextStage !== stage){
+      stage=nextStage;
+      specialTimer=returnTimer=0;
+      // Each introduction features only its own special pattern.
+      bullets=bullets.filter(ball=>!ball.accelerating&&!ball.blink&&!ball.returning);
+      effectSlot=-1;
+      announce(stage===7 ? '복합 단계 · 모든 패턴 해금' : 'STAGE '+stage+' · '+PATTERN_NAMES[stage-1]);
+    }
+    reverseActive=false; rotationAngle=0;
+    if(!stage){ setGameText(effectStatus,'새 패턴까지 '+Math.ceil(20-elapsed)+'초'); return; }
+    if(stage<7){
+      const local=elapsed-(20+(stage-1)*15);
+      reverseActive=stage===2&&local<10;
+      if(stage===3&&local<10) rotationAngle=randomRotation(local,'intro');
+      const activeTime=(stage===2||stage===3)&&local<10 ? ' · '+Math.ceil(10-local)+'초 유지' : '';
+      setGameText(effectStatus,'STAGE '+stage+' / 6 · '+PATTERN_NAMES[stage-1]+activeTime+
+        ' · 다음 단계 '+Math.ceil(15-local)+'초');
+      return;
+    }
+    // All permanent patterns continue; timed effects alternate with five-second rests.
+    const t=elapsed-110, slot=Math.floor(t/15), local=t%15;
+    reverseActive=slot%2===0&&local<10;
+    if(slot%2===1&&local<10) rotationAngle=randomRotation(local,'combined-'+slot);
+    const timed=local<10 ? (slot%2===0?'조작 반전':'랜덤 회전')+' '+Math.ceil(10-local)+'초' : '특수 효과 대기';
+    setGameText(effectStatus,'복합 단계 · '+timed+' · 충돌 / 가속 / 투명 / 회귀');
+    if(slot!==effectSlot){
+      effectSlot=slot;
+      if(slot>0) announce(slot%2===0?'조작 반전 · 10초':'화면 회전 · 10초');
+    }
+  }
+
+  function difficultyValues(){
+    // Increase gradually from the existing starting difficulty at every stage.
+    return {speedMul:0.5+stage*0.075,countMul:0.5+stage*0.05,spawnMul:1+stage*0.05};
+  }
+
+  function patternCount(base){
+    const amount=base*difficultyValues().countMul;
+    const budget=(patternCountBudget[base]||0)+amount;
+    const count=Math.floor(budget+1e-9);
+    patternCountBudget[base]=Math.max(0,budget-count);
+    return count;
+  }
+
+  function spawnSpecialPatterns(dt){
+    if(!stage) return;
+    specialTimer += dt;
+    returnTimer += dt;
+    if(specialTimer >= 1.4){
+      specialTimer -= 1.4;
+      for(let i=0;i<3;i++){
+        const x = i%2 ? W+15 : -15, y = H*(0.1+Math.random()*0.8);
+        const [vx,vy] = aimAtPlayer(x,y,32,(i-1)*0.15);
+        if(patternEnabled(4)) addBullet(x,y,vx,vy,7,'#FF8C42',10,{accelerating:true});
+        // Use the same origin for aiming and spawning.
+        const originX = W*(0.1+Math.random()*0.8);
+        const v = aimAtPlayer(originX,-15,135);
+        if(patternEnabled(5)) addBullet(originX,-15,v[0],v[1],7,'#8A6CFF',12,{blink:true});
+      }
+    }
+    if(patternEnabled(6) && returnTimer >= 4.8){
+      returnTimer -= 4.8;
+      const cx=W*(0.25+Math.random()*0.5), cy=H*(0.25+Math.random()*0.5);
+      const phase=Math.random()*Math.PI*2;
+      for(let i=0;i<20;i++){
+        const angle=phase+i*Math.PI*2/20;
+        addBullet(cx,cy,Math.cos(angle)*105,Math.sin(angle)*105,6,'#47E6A6',6,
+          {returning:true,cx,cy,returnStarted:false});
+      }
+    }
+  }
+
+  const collisionCells=new Map(), collisionCellPool=[];
+  function bounceBullets(){
+    if(!patternEnabled(1)) return;
+    // Nearby-cell pairs only, so dense patterns remain affordable.
+    const cells=collisionCells, size=24;
+    cells.clear();
+    let usedCells=0;
+    for(const ball of bullets){
+      if(ball.age < 0.3) continue;
+      const gx=Math.floor(ball.x/size), gy=Math.floor(ball.y/size);
+      for(let x=gx-1;x<=gx+1;x++) for(let y=gy-1;y<=gy+1;y++){
+        const neighbors=cells.get((x+1024)*4096+y+1024);
+        if(!neighbors) continue;
+        for(const other of neighbors){
+          let dx=ball.x-other.x, dy=ball.y-other.y;
+          const squared=dx*dx+dy*dy, radius=ball.r+other.r;
+          if(squared>=radius*radius) continue;
+          const dist=Math.hypot(dx,dy);
+          const nx=dist>0.001?dx/dist:1, ny=dist>0.001?dy/dist:0;
+          const overlap=(radius-dist)/2+0.01;
+          ball.x+=nx*overlap; ball.y+=ny*overlap;
+          other.x-=nx*overlap; other.y-=ny*overlap;
+          const approach=(ball.vx-other.vx)*nx+(ball.vy-other.vy)*ny;
+          if(approach<0){
+            ball.vx-=approach*nx; ball.vy-=approach*ny;
+            other.vx+=approach*nx; other.vy+=approach*ny;
+          }
+        }
+      }
+      const key=(gx+1024)*4096+gy+1024;
+      let bucket=cells.get(key);
+      if(!bucket){
+        bucket=collisionCellPool[usedCells];
+        if(!bucket) collisionCellPool[usedCells]=bucket=[];
+        usedCells++;bucket.length=0;cells.set(key,bucket);
+      }
+      bucket.push(ball);
+    }
+  }
+
+  function spawnPatterns(dt){
+    spawnSpecialPatterns(dt);
+    const d = difficultyValues();
+    spawnTimer += dt * d.spawnMul;
+    ringTimer += dt * d.spawnMul;
+    sideTimer += dt * d.spawnMul;
+    spiralTimer += dt * d.spawnMul;
+    burstTimer += dt * d.spawnMul;
+
+    if(spawnTimer > 0.47){
+      spawnTimer = 0;
+      spawnEdgeAimed(patternCount(2), 115*d.speedMul);
+    }
+
+    if(ringTimer > 2.25){
+      ringTimer = 0;
+      const x = W*(0.18+Math.random()*.64);
+      const y = H*(0.14+Math.random()*.3);
+      spawnRing(90*d.speedMul, patternCount(10), x,y, Math.random()*Math.PI);
+    }
+
+    if(sideTimer > 3.6){
+      sideTimer = 0;
+      if(Math.random()<0.5) spawnCornerFans(130*d.speedMul, patternCount(8));
+      else spawnWall((Math.random()*4)|0, patternCount(18), 88*d.speedMul);
+    }
+
+    if(spiralTimer > 0.18 && elapsed > 20){
+      spiralTimer = 0;
+      const t = elapsed * 1.7;
+      const x = W/2 + Math.cos(elapsed*.6)*W*.18;
+      const y = H*.16 + Math.sin(elapsed*.85)*H*.06;
+      const n = patternCount(2);
+      for(let i=0;i<n;i++){
+        const a = t + i*Math.PI*2/n;
+        addBullet(x,y,Math.cos(a)*112*d.speedMul,Math.sin(a)*112*d.speedMul,5.2);
+      }
+    }
+
+    if(burstTimer > 5.5 && elapsed >= 20){
+      burstTimer = 0;
+      const side = Math.random()<.5 ? -20 : W+20;
+      const y = H*(.18+Math.random()*.64);
+      const [vx,vy] = aimAtPlayer(side,y,145*d.speedMul);
+      const burstCount = patternCount(5);
+      for(let i=0;i<burstCount;i++){
+        const angle = Math.atan2(vy,vx)+(i-(burstCount-1)/2)*.095;
+        addBullet(side,y,Math.cos(angle)*145*d.speedMul,Math.sin(angle)*145*d.speedMul,8.5);
+      }
+    }
+  }
+
+  function updatePlayer(dt){
+    const input=movementDirection();
+    const direction=worldDirection(input.dx,input.dy);
+    player.x+=direction.dx*player.speed*dt;
+    player.y+=direction.dy*player.speed*dt;
+    player.x=Math.max(player.r,Math.min(W-player.r,player.x));
+    player.y=Math.max(player.r,Math.min(H-player.r,player.y));
+  }
+
+  function updateBullets(dt, now){
+    let nearAny = false;
+    let invincible = player.testInvincible || now < player.invincibleUntil;
+
+    for(const b of bullets){
+      b.age += dt;
+      if(b.accelerating){
+        const speed=Math.hypot(b.vx,b.vy);
+        const target=Math.min(650,32+28*b.age*b.age);
+        if(speed>0){ b.vx*=target/speed; b.vy*=target/speed; }
+      }
+      if(b.returning && b.age>=1.8 && !b.returnStarted){
+        const angle=Math.atan2(b.cy-b.y,b.cx-b.x);
+        b.vx=Math.cos(angle)*175; b.vy=Math.sin(angle)*175;
+        b.returnStarted=true;
+      }
+      b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
+      if(b.returning && b.returnStarted && Math.hypot(b.x-b.cx,b.y-b.cy)<12) b.life=0;
+    }
+    bounceBullets();
+    for(let i=bullets.length-1;i>=0;i--){
+      const b=bullets[i];
+      if(b.life<=0){ bullets.splice(i,1); continue; }
+
+      const dx=b.x-player.x;
+      const dy=b.y-player.y;
+      const distSquared=dx*dx+dy*dy;
+      const hitDist=HIT_RADIUS+b.r;
+      const grazeDist=hitDist+28;
+
+      if(distSquared < grazeDist*grazeDist && distSquared > hitDist*hitDist){
+        nearAny = true;
+        if(!b.grazed){
+          b.grazed = true;
+          grazeCount++;
+          score += 25;
+          emitParticle(b.x,b.y,'#FFD35A',4);
+        }
+      }
+
+      if(!invincible && distSquared < hitDist*hitDist && useBomb(now)) invincible = true;
+      if(!invincible && distSquared < hitDist*hitDist){
+        emitParticle(player.x,player.y,player.color,24);
+        endGame();
+        return;
+      }
+
+      if(b.life<=0 || b.x<-120 || b.x>W+120 || b.y<-120 || b.y>H+120){
+        bullets.splice(i,1);
+      }
+    }
+
+    const multiplier = nearAny ? 1.2 : 1.0;
+    setGameText(grazeText,'×' + multiplier.toFixed(1));
+    grazePill.classList.toggle('active', nearAny);
+    score += dt * 18 * multiplier;
+  }
+
+  function updateParticles(dt){
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i];
+      p.x+=p.vx*dt;p.y+=p.vy*dt;
+      p.vx*=.985;p.vy*=.985;
+      p.life-=dt;
+      if(p.life<=0) particles.splice(i,1);
+    }
+  }
+
+  function drawBackground(now){
+    ctx.fillStyle='#070b16';
+    ctx.fillRect(0,0,W,H);
+
+    const grid=52;
+    ctx.save();
+    ctx.strokeStyle='rgba(112,130,170,.07)';
+    ctx.lineWidth=1;
+    const ox=(now*.012)%grid;
+    const oy=(now*.008)%grid;
+    ctx.beginPath();
+    for(let x=-grid+ox;x<W+grid;x+=grid){
+      ctx.moveTo(x,0);ctx.lineTo(x,H);
+    }
+    for(let y=-grid+oy;y<H+grid;y+=grid){
+      ctx.moveTo(0,y);ctx.lineTo(W,y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const glowSprites=new Map();
+  function glowSprite(color,radius,particle=false){
+    const r=Math.round(radius*2)/2;
+    const key=color+':'+r+':'+particle;
+    let sprite=glowSprites.get(key);
+    if(sprite) return sprite;
+    const padding=particle?16:26, extent=r+padding;
+    const surface=document.createElement('canvas');
+    surface.width=surface.height=Math.ceil(extent*4);
+    const g=surface.getContext('2d');
+    g.scale(2,2);
+    g.shadowBlur=particle?10:18;g.shadowColor=color;g.fillStyle=color;
+    g.beginPath();g.arc(extent,extent,r,0,Math.PI*2);g.fill();
+    if(!particle){
+      g.globalAlpha=.45;g.fillStyle='#fff';
+      g.beginPath();g.arc(extent-r*.28,extent-r*.28,r*.35,0,Math.PI*2);g.fill();
+    }
+    sprite={surface,extent,r};glowSprites.set(key,sprite);
+    return sprite;
+  }
+
+  function drawBullet(b){
+    const opacity=b.blink ? Math.max(0,Math.min(1,(Math.cos(b.age*Math.PI/2)+0.25)*1.3)) : 1;
+    if(opacity<=0) return;
+    const sprite=b.sprite||(b.sprite=glowSprite(b.color,b.r));
+    const extent=sprite.extent*(b.r/sprite.r);
+    ctx.globalAlpha=opacity;
+    ctx.drawImage(sprite.surface,b.x-extent,b.y-extent,extent*2,extent*2);
+    ctx.globalAlpha=1;
+  }
+
+  function reverseOutlineAlpha(time){
+    // Two-second warnings before each reversal and before it expires.
+    let start=35;
+    if(time>=108) start=110+Math.floor((time-108)/30)*30;
+    const local=time-start;
+    if(local < -2 || local >= 10) return 0;
+    const pulse=0.25+0.5*(0.5-0.5*Math.cos((local+2)*Math.PI*3));
+    if(local<0) return pulse*Math.min(1,(local+2)/0.35);
+    if(local>=8) return pulse*Math.min(1,(10-local)/0.65);
+    return 0.65;
+  }
+
+  function drawPlayer(now){
+    const inv = now < player.invincibleUntil;
+    ctx.save();
+    if(inv && Math.floor(now/70)%2===0) ctx.globalAlpha=.38;
+    ctx.shadowBlur=24;ctx.shadowColor=player.color;
+    ctx.fillStyle=player.color;
+    ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
+
+    ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(255,255,255,.95)';
+    ctx.beginPath();ctx.arc(player.x-player.r*.28,player.y-player.r*.3,player.r*.29,0,Math.PI*2);ctx.fill();
+
+    // 실제 피격 범위 표시
+    ctx.strokeStyle=inv ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.35)';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(player.x,player.y,HIT_RADIUS,0,Math.PI*2);ctx.stroke();
+
+    if(inv){
+      const remain=Math.max(0,(player.invincibleUntil-now)/1000);
+      ctx.strokeStyle='rgba(94,231,255,.9)';
+      ctx.lineWidth=3;
+      ctx.beginPath();
+      ctx.arc(player.x,player.y,player.r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*remain);
+      ctx.stroke();
+    }
+    ctx.restore();
+    const outlineAlpha=reverseOutlineAlpha(elapsed);
+    if(outlineAlpha>0){
+      ctx.save();
+      ctx.globalAlpha=outlineAlpha;
+      ctx.strokeStyle='#ffd35a';
+      ctx.shadowColor='#ffd35a';ctx.shadowBlur=9;
+      ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(player.x,player.y,player.r+3,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawParticles(){
+    for(const p of particles){
+      const sprite=p.sprite||(p.sprite=glowSprite(p.color,p.r,true));
+      const extent=sprite.extent*(p.r/sprite.r);
+      ctx.globalAlpha=Math.max(0,p.life/p.max);
+      ctx.drawImage(sprite.surface,p.x-extent,p.y-extent,extent*2,extent*2);
+    }
+    ctx.globalAlpha=1;
+  }
+
+  function formatTime(sec){
+    const total=Math.round(sec*100);
+    const m=Math.floor(total/6000);
+    const s=Math.floor(total/100)%60;
+    const d=total%100;
+    return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(d).padStart(2,'0');
+  }
+
+  function eventTextOpacity(x,y,r,rect){
+    const dx=Math.max(rect.left-x,0,x-rect.right);
+    const dy=Math.max(rect.top-y,0,y-rect.bottom);
+    const distance=Math.hypot(dx,dy);
+    return Math.max(0,Math.min(1,(distance-r-24)/40));
+  }
+
+  let eventGeometry=null;
+  window.addEventListener('scroll',()=>{eventGeometry=null;},true);
+  function updateEventTextVisibility(fit){
+    const now=performance.now();
+    if(!eventGeometry || eventGeometry.text!==effectStatus.textContent || eventGeometry.width!==W || eventGeometry.height!==H || now-eventGeometry.at>200){
+      eventGeometry={at:now,text:effectStatus.textContent,width:W,height:H,
+        arena:canvas.getBoundingClientRect(),textRect:effectStatus.getBoundingClientRect()};
+    }
+    const arena=eventGeometry.arena;
+    const cos=Math.cos(rotationAngle),sin=Math.sin(rotationAngle);
+    const dx=player.x-W/2,dy=player.y-H/2;
+    const scaleX=arena.width/W,scaleY=arena.height/H;
+    const x=arena.left+(W/2+fit*(dx*cos-dy*sin))*scaleX;
+    const y=arena.top+(H/2+fit*(dx*sin+dy*cos))*scaleY;
+    const radius=player.r*fit*Math.max(scaleX,scaleY);
+        const opacity=String(Math.round(eventTextOpacity(x,y,radius,eventGeometry.textRect)*50)/50);
+    if(effectStatus.style.opacity!==opacity) effectStatus.style.opacity=opacity;
+  }
+
+  function gameLoop(now){
+    if(!running) return;
+    const frameMs=now-lastTime;
+    adaptRendering(frameMs,now);
+    const dt=Math.min(frameMs/1000,.033);
+    lastTime=now;
+    elapsed=(now-startTime)/1000;
+    if(rHeldSince !== null && now-rHeldSince >= 3000){
+      endGame();
+      return;
+    }
+
+    updateDifficulty();
+    spawnPatterns(dt);
+    // Short simulation steps keep normal movement and fast bullets accurate.
+    const steps=Math.max(1,Math.ceil(dt/(1/120)));
+    for(let step=0;step<steps&&running;step++){
+      updatePlayer(dt/steps);
+      updateBullets(dt/steps,now);
+    }
+    const cooldown=Math.max(0,(player.dashReadyAt-now)/1000);
+    setGameText(dashText,cooldown>0?'대시 '+cooldown.toFixed(1)+'초':'대시 READY');
+    updateParticles(dt);
+
+    ctx.fillStyle='#070b16';
+    ctx.fillRect(0,0,W,H);
+    ctx.save();
+    // Fit the rotating arena inside the viewport; HUD stays readable.
+    const c=Math.abs(Math.cos(rotationAngle)), sn=Math.abs(Math.sin(rotationAngle));
+    const fit=Math.min(W/(W*c+H*sn),H/(W*sn+H*c));
+    ctx.translate(W/2,H/2); ctx.scale(fit,fit); ctx.rotate(rotationAngle); ctx.translate(-W/2,-H/2);
+    drawBackground(now);
+    ctx.strokeStyle='rgba(124,92,255,.5)';ctx.lineWidth=2;ctx.strokeRect(1,1,W-2,H-2);
+    for(const b of bullets) drawBullet(b);
+    drawParticles();
+    drawPlayer(now);
+    ctx.restore();
+    updateEventTextVisibility(fit);
+
+    setGameText(scoreText,Math.floor(score).toLocaleString());
+    setGameText(timeText,formatTime(elapsed));
+
+    if(running) animationId=requestAnimationFrame(gameLoop);
+  }
+
+  function startGame(){
+    studentId = studentIdInput.value.trim() || '미입력';
+    resetGame();
+    showScreen(gameScreen);
+    running=true;
+    cancelAnimationFrame(animationId);
+    animationId=requestAnimationFrame(gameLoop);
+  }
+
+  function endGame(){
+    if(!running) return;
+    running=false;
+    saveRanking();
+    rHeldSince = null;
+    cancelAnimationFrame(animationId);
+
+    setTimeout(() => {
+      finalScore.textContent=Math.floor(score).toLocaleString();
+      finalTime.textContent=elapsed.toFixed(2)+'초';
+      finalGraze.textContent=grazeCount+'회';
+      resultStudent.textContent='학번 ' + studentId;
+      showScreen(gameOverScreen);
+    },120);
+  }
+
+  startGameBtn.onclick = startGame;
+  retryBtn.onclick = () => {
+    studentIdInput.value = '';
+    showScreen(setupScreen);
+    studentIdInput.focus();
+  };
+})();
+</script>
+</body>
+</html>
