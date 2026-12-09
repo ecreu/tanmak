@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xqY6xuV0gw3UdEUpLLsNSoZumCGcufFao4ePoI4gbk4='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-laVrYaJVKE6GTVyxdAfcndR0vvDhQsab4LBqVfPfl5g='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -235,7 +235,7 @@
       </table></div>
       <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
       <div class="ranking-actions">
-        <button type="button" class="ghost" data-ranking-login>관리자 로그인</button>
+        <button type="button" class="ghost" data-ranking-login>관리 비밀번호</button>
         <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
         <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
       </div>
@@ -271,7 +271,7 @@
       </table></div>
       <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
       <div class="ranking-actions">
-        <button type="button" class="ghost" data-ranking-login>관리자 로그인</button>
+        <button type="button" class="ghost" data-ranking-login>관리 비밀번호</button>
         <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
         <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
       </div>
@@ -332,11 +332,10 @@
 </div>
 <dialog id="rankingAdminDialog">
   <form id="rankingAdminForm">
-    <h2>랭킹 관리자 로그인</h2>
-    <label for="rankingAdminEmail">이메일</label><input id="rankingAdminEmail" type="email" autocomplete="username" required>
+    <h2>랭킹 관리</h2>
     <label for="rankingAdminPassword">비밀번호</label><input id="rankingAdminPassword" type="password" autocomplete="current-password" required>
     <p id="rankingAdminError" role="status"></p>
-    <div class="result-actions"><button type="button" id="rankingAdminCancel" class="ghost">닫기</button><button type="submit" id="rankingAdminSubmit" class="primary">로그인</button></div>
+    <div class="result-actions"><button type="button" id="rankingAdminCancel" class="ghost">닫기</button><button type="submit" id="rankingAdminSubmit" class="primary">확인</button></div>
   </form>
 </dialog>
 <script>
@@ -354,7 +353,7 @@ class PiheraRankingClient {
   this.api=projectUrl+'/functions/v1/pihera-ranking';this.session=null;this.seq=0;this.queue=Promise.resolve();this.admin=null;this.closed=false;this.ref=0;
  }
  async call(route,body,token){
-  const response=await this.request(this.api+'/'+route,{method:body===undefined?'GET':'POST',headers:{apikey:this.publicKey,...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(8000)});
+  const response=await this.request(this.api+'/'+route,{method:body===undefined?'GET':'POST',headers:{apikey:this.publicKey,...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{'X-Pihera-Admin':token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(8000)});
   const result=await response.json();if(!response.ok){const error=new Error(result.error||result.reason||'ranking_request_failed');error.status=response.status;throw error}return result;
  }
  async refresh(){
@@ -414,13 +413,11 @@ class PiheraRankingClient {
   const result=await this.call('finish',{runId:session.runId,token:session.token,elapsedMs:Math.max(0,Math.round(elapsedMs))});
   await this.refresh();return result;
  }
- async adminLogin(email,password){
+ async adminLogin(password){
   this.adminLogout();
-  const response=await this.request(this.projectUrl+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:this.publicKey,'Content-Type':'application/json'},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(8000)});
-  const result=await response.json();if(!response.ok||typeof result.access_token!=='string')throw Error('admin_login_failed');
-  await this.call('admin',{action:'check'},result.access_token);
-  // Deliberately do not persist admin or refresh tokens in localStorage.
-  this.admin={token:result.access_token,expiresAt:this.clock()+Math.max(0,Number(result.expires_in||0)-30)*1000};
+  const result=await this.call('admin-login',{password});
+  if(typeof result.token!=='string'||result.expiresIn!==900)throw Error('admin_login_failed');
+  this.admin={token:result.token,expiresAt:this.clock()+870000};
  }
  adminLogout(){this.admin=null}
  async adminAction(action,studentIds=[]){
@@ -531,7 +528,7 @@ class PiheraRankingClient {
   function updateRankingControls(){
     const allowed=!!rankingClient.admin&&rankingClient.admin.expiresAt>Date.now();
     for(const checkbox of document.querySelectorAll('[data-ranking-select]'))checkbox.disabled=!allowed;
-    for(const button of document.querySelectorAll('[data-ranking-login]'))button.textContent=allowed?'로그아웃':'관리자 로그인';
+    for(const button of document.querySelectorAll('[data-ranking-login]'))button.textContent=allowed?'관리 잠금':'관리 비밀번호';
     for(const checkbox of document.querySelectorAll('[data-ranking-select]'))
       checkbox.checked=selectedRankings.has(checkbox.dataset.studentId);
     for(const button of document.querySelectorAll('[data-ranking-delete]')){
@@ -1372,10 +1369,11 @@ class PiheraRankingClient {
   document.getElementById('rankingAdminCancel').onclick=()=>{document.getElementById('rankingAdminPassword').value='';adminDialog.close();};
   document.getElementById('rankingAdminForm').onsubmit=async event=>{
     event.preventDefault();const submit=document.getElementById('rankingAdminSubmit'),password=document.getElementById('rankingAdminPassword');submit.disabled=true;
-    try{await rankingClient.adminLogin(document.getElementById('rankingAdminEmail').value.trim(),password.value);password.value='';adminDialog.close();updateRankingControls();}
-    catch{password.value='';document.getElementById('rankingAdminError').textContent='로그인 정보 또는 관리자 권한을 확인해 주세요.';}
+    try{await rankingClient.adminLogin(password.value);password.value='';adminDialog.close();updateRankingControls();}
+    catch(error){password.value='';document.getElementById('rankingAdminError').textContent=error.status===429?'입력 시도가 많습니다. 잠시 후 다시 시도해 주세요.':error.message==='admin_not_configured'?'관리 비밀번호 설정을 기다리고 있습니다.':'비밀번호를 확인해 주세요.';}
     finally{submit.disabled=false;}
   };
+  adminDialog.addEventListener('close',()=>{document.getElementById('rankingAdminPassword').value='';});
   rankingClient.connect();
   window.addEventListener('pagehide',()=>rankingClient.close());
   window.addEventListener('pageshow',()=>rankingClient.connect());
