@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-laVrYaJVKE6GTVyxdAfcndR0vvDhQsab4LBqVfPfl5g='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ms1wPuuLW5tmTyz49G8BCF7lwFSdLZthzt49mX/jw64='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -687,6 +687,26 @@ class PiheraRankingClient {
 
   const PLAYER_RADIUS = 14;
   const HIT_RADIUS = PLAYER_RADIUS * 0.9;
+  const SPAWN_CLEARANCE = 160;
+  function safeSpawn(x,y,r=9){
+    const dx=x-player.x,dy=y-player.y,minDistance=SPAWN_CLEARANCE+player.r+r;
+    return dx*dx+dy*dy>=minDistance*minDistance;
+  }
+  function randomSpawnPoint(edge=false,r=9){
+    // Bounded rejection keeps every valid location random without a near-player fallback.
+    for(let attempt=0;attempt<64;attempt++){
+      let x,y;
+      if(edge){
+        const along=Math.random()*2*(W+H);
+        if(along<W){x=along;y=-20;}
+        else if(along<W+H){x=W+20;y=along-W;}
+        else if(along<2*W+H){x=along-W-H;y=H+20;}
+        else{x=-20;y=along-2*W-H;}
+      }else{x=r+Math.random()*(W-2*r);y=r+Math.random()*(H-2*r);}
+      if(safeSpawn(x,y,r))return {x,y};
+    }
+    return null;
+  }
 
   function resetGame(){
     frameTotal=0;frameSamples=0;
@@ -739,6 +759,7 @@ class PiheraRankingClient {
   }
 
   function addBullet(x,y,vx,vy,r=7,color=randomEnemyColor(), life=12, extra={}){
+    if(!safeSpawn(x,y,r))return;
     // Retain 85% of initial bullets across every pattern, without rounding up each volley.
     {
       initialBulletBudget += 0.85;
@@ -760,12 +781,8 @@ class PiheraRankingClient {
 
   function spawnEdgeAimed(count, speed){
     for(let i=0;i<count;i++){
-      const side = (Math.random()*4)|0;
-      let x,y;
-      if(side===0){ x=Math.random()*W; y=-20; }
-      else if(side===1){ x=W+20; y=Math.random()*H; }
-      else if(side===2){ x=Math.random()*W; y=H+20; }
-      else { x=-20; y=Math.random()*H; }
+      const origin=randomSpawnPoint(true);if(!origin)continue;
+      const {x,y}=origin;
       const spread = (Math.random()-.5)*0.55;
       const [vx,vy] = aimAtPlayer(x,y,speed,spread);
       addBullet(x,y,vx,vy,5+Math.random()*4);
@@ -780,8 +797,8 @@ class PiheraRankingClient {
   }
 
   function spawnCornerFans(speed, count){
-    const corners = [[0,0],[W,0],[W,H],[0,H]];
-    const c = corners[(Math.random()*corners.length)|0];
+    const origin=randomSpawnPoint(true);if(!origin)return;
+    const c=[origin.x,origin.y];
     const base = Math.atan2(player.y-c[1],player.x-c[0]);
     for(let i=0;i<count;i++){
       const spread = (i-(count-1)/2)*0.13;
@@ -791,7 +808,7 @@ class PiheraRankingClient {
 
   function spawnWall(side, count, speed){
     for(let i=0;i<count;i++){
-      const gapBias = (i+0.5)/count;
+      const gapBias = (i+Math.random())/count;
       let x,y,vx,vy;
       if(side===0){
         x=gapBias*W; y=-10; vx=(Math.random()-.5)*25; vy=speed;
@@ -951,18 +968,22 @@ class PiheraRankingClient {
     if(specialTimer >= 1.4){
       specialTimer -= 1.4;
       for(let i=0;i<3;i++){
-        const x = i%2 ? W+15 : -15, y = H*(0.1+Math.random()*0.8);
+        const origin=randomSpawnPoint(true);if(!origin)continue;
+        const {x,y}=origin;
         const [vx,vy] = aimAtPlayer(x,y,32,(i-1)*0.15);
         if(patternEnabled(4)) addBullet(x,y,vx,vy,7,'#FF8C42',10,{accelerating:true});
         // Use the same origin for aiming and spawning.
-        const originX = W*(0.1+Math.random()*0.8);
-        const v = aimAtPlayer(originX,-15,135);
-        if(patternEnabled(5)) addBullet(originX,-15,v[0],v[1],7,'#8A6CFF',12,{blink:true});
+        const blinkOrigin=randomSpawnPoint(true);
+        if(patternEnabled(5)&&blinkOrigin){
+          const v=aimAtPlayer(blinkOrigin.x,blinkOrigin.y,135);
+          addBullet(blinkOrigin.x,blinkOrigin.y,v[0],v[1],7,'#8A6CFF',12,{blink:true});
+        }
       }
     }
     if(patternEnabled(6) && returnTimer >= 4.8){
       returnTimer -= 4.8;
-      const cx=W*(0.25+Math.random()*0.5), cy=H*(0.25+Math.random()*0.5);
+      const origin=randomSpawnPoint();if(!origin)return;
+      const cx=origin.x,cy=origin.y;
       const phase=Math.random()*Math.PI*2;
       for(let i=0;i<20;i++){
         const angle=phase+i*Math.PI*2/20;
@@ -1028,9 +1049,8 @@ class PiheraRankingClient {
 
     if(ringTimer > 2.25){
       ringTimer = 0;
-      const x = W*(0.18+Math.random()*.64);
-      const y = H*(0.14+Math.random()*.3);
-      spawnRing(90*d.speedMul, patternCount(10), x,y, Math.random()*Math.PI);
+      const origin=randomSpawnPoint();
+      if(origin)spawnRing(90*d.speedMul, patternCount(10), origin.x,origin.y, Math.random()*Math.PI*2);
     }
 
     if(sideTimer > 3.6){
@@ -1042,8 +1062,8 @@ class PiheraRankingClient {
     if(spiralTimer > 0.18 && elapsed > 20){
       spiralTimer = 0;
       const t = elapsed * 1.7;
-      const x = W/2 + Math.cos(elapsed*.6)*W*.18;
-      const y = H*.16 + Math.sin(elapsed*.85)*H*.06;
+      const origin=randomSpawnPoint();if(!origin)return;
+      const {x,y}=origin;
       const n = patternCount(2);
       for(let i=0;i<n;i++){
         const a = t + i*Math.PI*2/n;
@@ -1053,8 +1073,8 @@ class PiheraRankingClient {
 
     if(burstTimer > 5.5 && elapsed >= 20){
       burstTimer = 0;
-      const side = Math.random()<.5 ? -20 : W+20;
-      const y = H*(.18+Math.random()*.64);
+      const origin=randomSpawnPoint(true);if(!origin)return;
+      const side=origin.x,y=origin.y;
       const [vx,vy] = aimAtPlayer(side,y,145*d.speedMul);
       const burstCount = patternCount(5);
       for(let i=0;i<burstCount;i++){
