@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CeOxPco8QqJWMjH+HP65mZHWgpZPdF/DAuE7kLNzuUg='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9y5JMXAD8XZN3MvEmOarhIE7drjcV3Jp4gLHVXFDdlI='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -688,6 +688,9 @@ class PiheraRankingClient {
 
   const PLAYER_RADIUS = 14;
   const HIT_RADIUS = PLAYER_RADIUS * 0.9;
+  // Temporary tester balance; formal baseline is preserved separately.
+  const BULLET_SPEED_SCALE = 0.85;
+  const BULLET_COUNT_SCALE = 0.82;
   const SPAWN_CLEARANCE = 160;
   function safeSpawn(x,y,r=9){
     const dx=x-player.x,dy=y-player.y,minDistance=SPAWN_CLEARANCE+player.r+r;
@@ -763,10 +766,11 @@ class PiheraRankingClient {
     if(!safeSpawn(x,y,r))return;
     // Retain 85% of initial bullets across every pattern, without rounding up each volley.
     {
-      initialBulletBudget += 0.85;
+      initialBulletBudget += 0.85 * BULLET_COUNT_SCALE;
       if(initialBulletBudget < 1 - 1e-9) return;
       initialBulletBudget = Math.max(0, initialBulletBudget - 1);
     }
+    vx*=BULLET_SPEED_SCALE;vy*=BULLET_SPEED_SCALE;
     bullets.push({
       x,y,vx,vy,r,color,life,
       grazed:false,
@@ -1102,12 +1106,12 @@ class PiheraRankingClient {
       b.age += dt;
       if(b.accelerating){
         const speed=Math.hypot(b.vx,b.vy);
-        const target=Math.min(650,32+28*b.age*b.age);
+        const target=Math.min(650,32+28*b.age*b.age)*BULLET_SPEED_SCALE;
         if(speed>0){ b.vx*=target/speed; b.vy*=target/speed; }
       }
       if(b.returning && b.age>=1.8 && !b.returnStarted){
         const angle=Math.atan2(b.cy-b.y,b.cx-b.x);
-        b.vx=Math.cos(angle)*175; b.vy=Math.sin(angle)*175;
+        b.vx=Math.cos(angle)*175*BULLET_SPEED_SCALE; b.vy=Math.sin(angle)*175*BULLET_SPEED_SCALE;
         b.returnStarted=true;
       }
       b.x+=b.vx*dt; b.y+=b.vy*dt; b.life-=dt;
