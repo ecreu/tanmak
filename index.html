@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WT2GcEJht8NuXVPDf05qWc1/iG91wTZdkRtgUMjTU0o='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x8q8zsFtzKGTPXYGLs/8D7DdII72SkqF85/R9d0P0u8='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -78,6 +78,12 @@
   .ranking-table strong{font-size:18px;color:#f4f7ff}
   .ranking-unit{font-size:12px;color:var(--sub);margin-left:4px}
   .ranking-table .ranking-empty{text-align:center;padding:38px 0;color:var(--sub);font-size:13px;font-weight:400}
+  .ranking-connection{margin:12px 0 0;color:var(--sub);font-size:11px}
+  #rankingAdminDialog{color:var(--text);border:1px solid var(--border);border-radius:20px;background:#10182c;width:min(420px,90vw);padding:26px}
+  #rankingAdminDialog::backdrop{background:rgba(0,0,0,.7)}
+  #rankingAdminDialog input{width:100%;padding:12px;margin:6px 0 14px;background:#070b16;color:white;border:1px solid var(--border);border-radius:10px}
+  #rankingAdminDialog h2{margin-top:0}
+  #rankingAdminError,#rankingSaveStatus{color:var(--sub);font-size:12px;text-align:center;min-height:18px}
   .ranking-actions{display:none;gap:8px;margin-top:18px}
   .ranking-manage .ranking-actions{display:flex}
   .ranking-select input{display:none}
@@ -227,7 +233,9 @@
         <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
         <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
       </table></div>
+      <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
       <div class="ranking-actions">
+        <button type="button" class="ghost" data-ranking-login>관리자 로그인</button>
         <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
         <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
       </div>
@@ -261,7 +269,9 @@
         <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
         <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
       </table></div>
+      <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
       <div class="ranking-actions">
+        <button type="button" class="ghost" data-ranking-login>관리자 로그인</button>
         <button type="button" class="ghost" data-ranking-delete disabled>선택 삭제</button>
         <button type="button" class="ghost ranking-reset" data-ranking-reset disabled>전체 초기화</button>
       </div>
@@ -307,6 +317,7 @@
     <div class="card">
       <div class="result-title">GAME OVER</div>
       <div class="result-sub" id="resultStudent">학번 -</div>
+      <p id="rankingSaveStatus" role="status"></p>
       <div class="stats">
         <div class="stat"><span>최종 점수</span><strong id="finalScore">0</strong></div>
         <div class="stat"><span>생존 시간</span><strong id="finalTime">0.00초</strong></div>
@@ -319,9 +330,108 @@
     </div>
   </section>
 </div>
-
+<dialog id="rankingAdminDialog">
+  <form id="rankingAdminForm">
+    <h2>랭킹 관리자 로그인</h2>
+    <label for="rankingAdminEmail">이메일</label><input id="rankingAdminEmail" type="email" autocomplete="username" required>
+    <label for="rankingAdminPassword">비밀번호</label><input id="rankingAdminPassword" type="password" autocomplete="current-password" required>
+    <p id="rankingAdminError" role="status"></p>
+    <div class="result-actions"><button type="button" id="rankingAdminCancel" class="ghost">닫기</button><button type="submit" id="rankingAdminSubmit" class="primary">로그인</button></div>
+  </form>
+</dialog>
 <script>
 (() => {
+/** Browser adapter; bundle this into the existing inline game only after real project setup. */
+class PiheraRankingClient {
+ constructor({projectUrl,publicKey,onRankings=()=>{},onStatus=()=>{},fetch:request=globalThis.fetch,WebSocket:Socket=globalThis.WebSocket,clock=()=>Date.now()}){
+  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(projectUrl))throw Error('invalid_project_url');
+  let safe=typeof publicKey==='string'&&publicKey.startsWith('sb_publishable_');
+  if(!safe&&typeof publicKey==='string'&&publicKey.startsWith('eyJ')){
+   try{const claims=JSON.parse(atob(publicKey.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));safe=claims.role==='anon'}catch{}
+  }
+  if(!safe)throw Error('only_public_browser_key_allowed');
+  Object.assign(this,{projectUrl,publicKey,onRankings,onStatus,request,Socket,clock});
+  this.api=projectUrl+'/functions/v1/pihera-ranking';this.session=null;this.seq=0;this.queue=Promise.resolve();this.admin=null;this.closed=false;this.ref=0;
+ }
+ async call(route,body,token){
+  const response=await this.request(this.api+'/'+route,{method:body===undefined?'GET':'POST',headers:{apikey:this.publicKey,...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(8000)});
+  const result=await response.json();if(!response.ok){const error=new Error(result.error||result.reason||'ranking_request_failed');error.status=response.status;throw error}return result;
+ }
+ async refresh(){
+  try{
+   const result=await this.call('top');if(!Array.isArray(result.rankings))throw Error('invalid_ranking_response');
+   const best=new Map();for(const row of result.rankings){
+    if(!row||typeof row.studentId!=='string'||!/^[0-9]{1,10}$/.test(row.studentId)||row.studentId==='00000'||!Number.isSafeInteger(row.survivalMs)||row.survivalMs<0||row.survivalMs>86400000)continue;
+    if(!best.has(row.studentId)||best.get(row.studentId).survivalMs<row.survivalMs)best.set(row.studentId,row);
+   }
+   const rows=[...best.values()].sort((a,b)=>b.survivalMs-a.survivalMs||a.studentId.localeCompare(b.studentId)).slice(0,10);
+   this.onRankings(rows.map(row=>({studentId:row.studentId,seconds:row.survivalMs/1000})));this.onStatus('online');return rows;
+  }catch(error){this.onStatus('offline');throw error}
+ }
+ scheduleRefresh(){clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>this.refresh().catch(()=>{}),150)}
+ connect(){
+  if(!this.closed&&this.poll)return;
+  this.closed=false;this.refresh().catch(()=>{});clearInterval(this.poll);this.poll=setInterval(()=>this.refresh().catch(()=>{}),15000);this.connectSocket();
+ }
+ connectSocket(){
+  if(this.closed||!this.Socket)return;
+  const url=this.projectUrl.replace('https:','wss:')+'/realtime/v1/websocket?apikey='+encodeURIComponent(this.publicKey)+'&vsn=1.0.0';
+  const socket=this.socket=new this.Socket(url);let joinRef;
+  const send=(topic,event,payload)=>{if(socket.readyState===1)socket.send(JSON.stringify({topic,event,payload,ref:String(++this.ref),join_ref:topic==='phoenix'?null:joinRef}))};
+  socket.onopen=()=>{
+   joinRef=String(this.ref+1);send('realtime:pihera-global-board','phx_join',{config:{broadcast:{self:false,ack:false},presence:{enabled:false},private:false,postgres_changes:[{event:'*',schema:'public',table:'pihera_leaderboard'},{event:'UPDATE',schema:'public',table:'pihera_board_state'}]},...(this.publicKey.startsWith('eyJ')?{access_token:this.publicKey}:{})});
+   clearInterval(this.socketHeartbeat);this.socketHeartbeat=setInterval(()=>send('phoenix','heartbeat',{}),25000);
+   this.reconnectDelay=1000;
+  };
+  socket.onmessage=message=>{try{const event=JSON.parse(message.data);if(event.event==='postgres_changes')this.scheduleRefresh();if(event.event==='phx_error'||event.event==='phx_close'||(event.event==='phx_reply'&&event.payload?.status==='error'))socket.close()}catch{}};
+  socket.onerror=()=>socket.close();
+  socket.onclose=()=>{clearInterval(this.socketHeartbeat);if(this.closed)return;clearTimeout(this.reconnectTimer);const delay=this.reconnectDelay||1000;this.reconnectDelay=Math.min(30000,delay*2);this.reconnectTimer=setTimeout(()=>this.connectSocket(),delay)};
+ }
+ async start(studentId){
+  this.stopHeartbeat();this.session=null;this.seq=0;this.queue=Promise.resolve();
+  if(studentId==='00000')return {test:true};
+  if(typeof studentId!=='string'||!/^[0-9]{1,10}$/.test(studentId))throw Error('invalid_student');
+  const result=await this.call('start',{studentId});
+  if(typeof result.runId!=='string'||!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('invalid_session_response');
+  this.session=result;return result;
+ }
+ startHeartbeat(getElapsedMs){
+  this.stopHeartbeat();if(!this.session)return;
+  this.heartbeatTimer=setInterval(()=>{
+   const session=this.session;if(!session)return;
+   const elapsedMs=Math.max(0,Math.round(getElapsedMs()));
+   this.queue=this.queue.catch(()=>{}).then(async()=>{
+    if(this.session!==session)return;
+    const result=await this.call('heartbeat',{runId:session.runId,token:session.token,seq:this.seq+1,elapsedMs});
+    if(!result.accepted)throw Error(result.reason||'session_unverified');this.seq=result.seq;
+   }).catch(error=>{if(this.session===session){this.onStatus('record-unverified');if(error.status===409)this.session=null}});
+  },5000);
+ }
+ stopHeartbeat(){clearInterval(this.heartbeatTimer);this.heartbeatTimer=null}
+ async finish(elapsedMs){
+  this.stopHeartbeat();const session=this.session;this.session=null;const pending=this.queue;await pending.catch(()=>{});
+  if(!session)return {accepted:false,reason:'no_verified_session'};
+  const result=await this.call('finish',{runId:session.runId,token:session.token,elapsedMs:Math.max(0,Math.round(elapsedMs))});
+  await this.refresh();return result;
+ }
+ async adminLogin(email,password){
+  this.adminLogout();
+  const response=await this.request(this.projectUrl+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:this.publicKey,'Content-Type':'application/json'},body:JSON.stringify({email,password}),signal:AbortSignal.timeout(8000)});
+  const result=await response.json();if(!response.ok||typeof result.access_token!=='string')throw Error('admin_login_failed');
+  await this.call('admin',{action:'check'},result.access_token);
+  // Deliberately do not persist admin or refresh tokens in localStorage.
+  this.admin={token:result.access_token,expiresAt:this.clock()+Math.max(0,Number(result.expires_in||0)-30)*1000};
+ }
+ adminLogout(){this.admin=null}
+ async adminAction(action,studentIds=[]){
+  if(!this.admin||this.admin.expiresAt<=this.clock()){this.adminLogout();throw Error('admin_login_required')}
+  if(!['delete','reset'].includes(action))throw Error('invalid_action');
+  const result=await this.call('admin',{action,...(action==='delete'?{studentIds}:{})},this.admin.token);await this.refresh();return result;
+ }
+ close(){this.closed=true;this.stopHeartbeat();clearInterval(this.poll);this.poll=null;clearInterval(this.socketHeartbeat);clearTimeout(this.refreshTimer);clearTimeout(this.reconnectTimer);this.socket?.close();this.adminLogout()}
+}
+
+
   const titleScreen = document.getElementById('titleScreen');
   const setupScreen = document.getElementById('setupScreen');
   const gameScreen = document.getElementById('gameScreen');
@@ -374,7 +484,7 @@
 
 
 
-  const RANKING_KEY='pihera.survival.ranking.v1';
+  const RANKING_KEY='pihera.shared-ranking.ikmldhnertcidwnbcxtv.v1';
   function normalizeRankings(records){
     const best=new Map();
     if(!Array.isArray(records)) return [];
@@ -391,6 +501,12 @@
     catch{return [];}
   }
   let rankings=loadRankings();
+  let gameGeneration=0,startGeneration=0,starting=false,rankedSession=false;
+  const rankingClient=new PiheraRankingClient({
+    projectUrl:"https://ikmldhnertcidwnbcxtv.supabase.co", publicKey:"sb_publishable_JmINZwPayRcWGWEUCHokMw_QatmjHZH",
+    onRankings:records=>{rankings=normalizeRankings(records);persistRankings();renderRankings();},
+    onStatus:state=>{for(const label of document.querySelectorAll('[data-ranking-connection]'))label.textContent=state==='online'?'공용 랭킹':state==='record-unverified'?'이번 기록 확인 불가':'연결 끊김 · 최근 기록';}
+  });
   const selectedRankings=new Set();
   let rankingManageOpen=false, rankingTapCount=0, rankingLastTap=0, rankingTapTarget=null;
   function setRankingManagement(open){
@@ -413,22 +529,32 @@
     try{localStorage.setItem(RANKING_KEY,JSON.stringify(rankings));}catch{}
   }
   function updateRankingControls(){
+    const allowed=!!rankingClient.admin&&rankingClient.admin.expiresAt>Date.now();
+    for(const checkbox of document.querySelectorAll('[data-ranking-select]'))checkbox.disabled=!allowed;
+    for(const button of document.querySelectorAll('[data-ranking-login]'))button.textContent=allowed?'로그아웃':'관리자 로그인';
     for(const checkbox of document.querySelectorAll('[data-ranking-select]'))
       checkbox.checked=selectedRankings.has(checkbox.dataset.studentId);
     for(const button of document.querySelectorAll('[data-ranking-delete]')){
-      button.disabled=selectedRankings.size===0;
+      button.disabled=!allowed||selectedRankings.size===0;
       button.textContent=selectedRankings.size ? '선택 삭제 ('+selectedRankings.size+')' : '선택 삭제';
     }
-    for(const button of document.querySelectorAll('[data-ranking-reset]')) button.disabled=!rankings.length;
+    for(const button of document.querySelectorAll('[data-ranking-reset]')) button.disabled=!allowed||!rankings.length;
   }
-  function deleteSelectedRankings(){
-    if(!selectedRankings.size) return;
-    rankings=rankings.filter(entry=>!selectedRankings.has(entry.studentId));
-    selectedRankings.clear();persistRankings();renderRankings();
+  function requireRankingAdmin(){
+    if(rankingClient.admin&&rankingClient.admin.expiresAt>Date.now())return true;
+    document.getElementById('rankingAdminError').textContent='';document.getElementById('rankingAdminDialog').showModal();return false;
   }
-  function resetRankings(){
-    if(!rankings.length || !window.confirm('랭킹 기록을 모두 초기화할까요?')) return;
-    rankings=[];selectedRankings.clear();persistRankings();renderRankings();
+  async function deleteSelectedRankings(){
+    if(!selectedRankings.size||!requireRankingAdmin())return;
+    if(!window.confirm('선택한 공용 랭킹 기록을 모든 기기에서 삭제할까요?'))return;
+    try{await rankingClient.adminAction('delete',[...selectedRankings]);selectedRankings.clear();renderRankings();}
+    catch{window.alert('삭제하지 못했습니다. 관리자 권한과 연결 상태를 확인해 주세요.');}
+  }
+  async function resetRankings(){
+    if(!rankings.length||!requireRankingAdmin())return;
+    if(!window.confirm('공용 랭킹을 모든 기기에서 초기화할까요?'))return;
+    try{await rankingClient.adminAction('reset');selectedRankings.clear();renderRankings();}
+    catch{window.alert('초기화하지 못했습니다. 관리자 권한과 연결 상태를 확인해 주세요.');}
   }
   function renderRankings(){
     for(const id of selectedRankings) if(!rankings.some(entry=>entry.studentId===id)) selectedRankings.delete(id);
@@ -462,17 +588,21 @@
     }
     updateRankingControls();
   }
-  function saveRanking(){
-    if(player.testInvincible || !/^\d{1,10}$/.test(studentId)) return;
-    rankings=normalizeRankings([...rankings,{studentId,seconds:elapsed}]);
-    persistRankings();
-    renderRankings();
+  async function saveRanking(){
+    if(player.testInvincible)return;
+    const generation=gameGeneration,seconds=elapsed;
+    const message=document.getElementById('rankingSaveStatus');
+    if(!rankedSession){message.textContent='서버 연결이 없어 이번 기록은 공용 랭킹에 등록되지 않습니다.';return;}
+    message.textContent='공용 랭킹에 기록 저장 중...';
+    try{const result=await rankingClient.finish(Math.round(seconds*1000));if(generation===gameGeneration)message.textContent=result.accepted?'공용 랭킹에 저장했습니다.':'플레이 연결을 확인하지 못해 등록되지 않았습니다.';}
+    catch{if(generation===gameGeneration)message.textContent='기록 저장에 실패했습니다. 연결 상태를 확인해 주세요.';}
   }
   for(const button of document.querySelectorAll('[data-ranking-delete]')) button.onclick=deleteSelectedRankings;
   for(const button of document.querySelectorAll('[data-ranking-reset]')) button.onclick=resetRankings;
   renderRankings();
 
   function showScreen(target){
+    if((target===titleScreen||target===setupScreen)&&starting){startGeneration++;starting=false;startGameBtn.disabled=false;startGameBtn.textContent='시작';}
     setRankingManagement(false);
     if(target===titleScreen || target===setupScreen) renderRankings();
     [titleScreen, setupScreen, gameScreen, gameOverScreen].forEach(s => s.classList.add('hidden'));
@@ -519,7 +649,7 @@
       if(rHeldSince === null) rHeldSince = performance.now();
     }
     keys[k] = true;
-    if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+    if(running&&['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
     if(e.code === 'Space' && running && !e.repeat) useDash();
   }, {passive:false});
   window.addEventListener('keyup', e => {
@@ -1205,13 +1335,17 @@
     if(running) animationId=requestAnimationFrame(gameLoop);
   }
 
-  function startGame(){
-    studentId = studentIdInput.value.trim() || '미입력';
-    resetGame();
-    showScreen(gameScreen);
-    running=true;
-    cancelAnimationFrame(animationId);
-    animationId=requestAnimationFrame(gameLoop);
+  async function startGame(){
+    if(starting)return;
+    const ticket=++startGeneration;starting=true;startGameBtn.disabled=true;startGameBtn.textContent='연결 중...';
+    studentId=studentIdInput.value.trim()||'미입력';rankedSession=false;
+    try{const session=await rankingClient.start(studentId);rankedSession=!session.test&&!!session.runId;}catch{}
+    if(ticket!==startGeneration)return;
+    starting=false;startGameBtn.disabled=false;startGameBtn.textContent='시작';gameGeneration++;
+    document.getElementById('rankingSaveStatus').textContent='';
+    resetGame();showScreen(gameScreen);running=true;
+    rankingClient.startHeartbeat(()=>elapsed*1000);
+    cancelAnimationFrame(animationId);animationId=requestAnimationFrame(gameLoop);
   }
 
   function endGame(){
@@ -1230,6 +1364,21 @@
     },120);
   }
 
+  for(const button of document.querySelectorAll('[data-ranking-login]'))button.onclick=()=>{
+    if(rankingClient.admin){rankingClient.adminLogout();selectedRankings.clear();updateRankingControls();}
+    else requireRankingAdmin();
+  };
+  const adminDialog=document.getElementById('rankingAdminDialog');
+  document.getElementById('rankingAdminCancel').onclick=()=>{document.getElementById('rankingAdminPassword').value='';adminDialog.close();};
+  document.getElementById('rankingAdminForm').onsubmit=async event=>{
+    event.preventDefault();const submit=document.getElementById('rankingAdminSubmit'),password=document.getElementById('rankingAdminPassword');submit.disabled=true;
+    try{await rankingClient.adminLogin(document.getElementById('rankingAdminEmail').value.trim(),password.value);password.value='';adminDialog.close();updateRankingControls();}
+    catch{password.value='';document.getElementById('rankingAdminError').textContent='로그인 정보 또는 관리자 권한을 확인해 주세요.';}
+    finally{submit.disabled=false;}
+  };
+  rankingClient.connect();
+  window.addEventListener('pagehide',()=>rankingClient.close());
+  window.addEventListener('pageshow',()=>rankingClient.connect());
   startGameBtn.onclick = startGame;
   retryBtn.onclick = () => {
     studentIdInput.value = '';
