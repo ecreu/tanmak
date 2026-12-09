@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9y5JMXAD8XZN3MvEmOarhIE7drjcV3Jp4gLHVXFDdlI='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eY+xKH69NmGgF22LHBVY67DjL5FG+sKEYM5WlQfMBjM='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -683,7 +683,23 @@ class PiheraRankingClient {
   let effectSlot = -1;
   let rotationCycle = null, rotationPlan = [];
   const PATTERN_NAMES = ['튕겨지는 공','조작 반전','랜덤 회전','가속탄 등장','투명탄 등장','회귀 탄막'];
-  function patternEnabled(index){ return stage === index || stage === 7; }
+  let combinedPlans=[];
+  function combinedPlan(slot){
+    while(combinedPlans.length<=slot){
+      const pool=[1,2,3,4,5,6];
+      for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+      const selected=pool.slice(0,2+Math.floor(Math.random()*3));
+      const previous=combinedPlans[combinedPlans.length-1];
+      if(previous&&selected.length===previous.length&&selected.every(value=>previous.includes(value))){
+        selected[0]=pool.find(value=>!selected.includes(value));
+      }
+      combinedPlans.push(selected.sort((a,b)=>a-b));
+    }
+    return combinedPlans[slot];
+  }
+  function patternEnabled(index){
+    return stage===7?combinedPlan(Math.max(0,Math.floor((elapsed-110)/15))).includes(index):stage===index;
+  }
   const effectStatus = document.getElementById('effectStatus');
 
   const PLAYER_RADIUS = 14;
@@ -720,6 +736,7 @@ class PiheraRankingClient {
     bombOverlay.classList.remove('active');
     rHeldSince = null;
     specialTimer = returnTimer = 0;
+    combinedPlans=[];
     reverseActive = false; rotationAngle = 0; effectSlot = -1;
     rotationCycle = null; rotationPlan = [];
     setGameText(effectStatus,'');
@@ -941,16 +958,17 @@ class PiheraRankingClient {
         ' · 다음 단계 '+Math.ceil(15-local)+'초');
       return;
     }
-    // All permanent patterns continue; timed effects alternate with five-second rests.
     const t=elapsed-110, slot=Math.floor(t/15), local=t%15;
-    reverseActive=slot%2===0&&local<10;
-    if(slot%2===1&&local<10) rotationAngle=randomRotation(local,'combined-'+slot);
-    const timed=local<10 ? (slot%2===0?'조작 반전':'랜덤 회전')+' '+Math.ceil(10-local)+'초' : '특수 효과 대기';
-    setGameText(effectStatus,'복합 단계 · '+timed+' · 충돌 / 가속 / 투명 / 회귀');
+    const selected=combinedPlan(slot);
     if(slot!==effectSlot){
-      effectSlot=slot;
-      if(slot>0) announce(slot%2===0?'조작 반전 · 10초':'화면 회전 · 10초');
+      effectSlot=slot;specialTimer=returnTimer=0;
+      bullets=bullets.filter(ball=>(!ball.accelerating||selected.includes(4))&&(!ball.blink||selected.includes(5))&&(!ball.returning||selected.includes(6)));
+      announce('복합 패턴 · '+selected.map(index=>PATTERN_NAMES[index-1]).join(' + '));
     }
+    reverseActive=selected.includes(2)&&local<10;
+    if(selected.includes(3)&&local<10)rotationAngle=randomRotation(local,'combined-'+slot);
+    const timed=local<10&&(selected.includes(2)||selected.includes(3))?' · 특수 효과 '+Math.ceil(10-local)+'초':'';
+    setGameText(effectStatus,'복합 단계 · '+selected.map(index=>PATTERN_NAMES[index-1]).join(' / ')+timed+' · 다음 조합 '+Math.ceil(15-local)+'초');
   }
 
   function difficultyValues(){
@@ -1221,7 +1239,11 @@ class PiheraRankingClient {
   function reverseOutlineAlpha(time){
     // Two-second warnings before each reversal and before it expires.
     let start=35;
-    if(time>=108) start=110+Math.floor((time-108)/30)*30;
+    if(time>=108){
+      const slot=Math.floor((time-108)/15);
+      if(!combinedPlan(slot).includes(2))return 0;
+      start=110+slot*15;
+    }
     const local=time-start;
     if(local < -2 || local >= 10) return 0;
     const pulse=0.25+0.5*(0.5-0.5*Math.cos((local+2)*Math.PI*3));
