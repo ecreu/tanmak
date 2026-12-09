@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eY+xKH69NmGgF22LHBVY67DjL5FG+sKEYM5WlQfMBjM='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xd1Vbw8TXJyY4qSU1xparAj0skQXFaHUTImoT8qnzYE='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -317,7 +317,7 @@
     <div class="card">
       <div class="result-title">GAME OVER</div>
       <div class="result-sub" id="resultStudent">이름 -</div>
-      <p id="rankingSaveStatus" role="status"></p>
+      <p id="rankingSaveStatus" role="status"></p><button id="rankingSaveRetry" type="button" class="ghost" hidden>기록 저장 재시도</button>
       <div class="stats">
         <div class="stat"><span>최종 점수</span><strong id="finalScore">0</strong></div>
         <div class="stat"><span>생존 시간</span><strong id="finalTime">0.00초</strong></div>
@@ -342,15 +342,15 @@
 (() => {
 /** Browser adapter; bundle this into the existing inline game only after real project setup. */
 class PiheraRankingClient {
- constructor({projectUrl,publicKey,onRankings=()=>{},onStatus=()=>{},fetch:request=(...args)=>globalThis.fetch(...args),WebSocket:Socket=globalThis.WebSocket,clock=()=>Date.now()}){
+ constructor({projectUrl,publicKey,onRankings=()=>{},onStatus=()=>{},onSave=()=>{},fetch:request=(...args)=>globalThis.fetch(...args),WebSocket:Socket=globalThis.WebSocket,clock=()=>Date.now()}){
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(projectUrl))throw Error('invalid_project_url');
   let safe=typeof publicKey==='string'&&publicKey.startsWith('sb_publishable_');
   if(!safe&&typeof publicKey==='string'&&publicKey.startsWith('eyJ')){
    try{const claims=JSON.parse(atob(publicKey.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));safe=claims.role==='anon'}catch{}
   }
   if(!safe)throw Error('only_public_browser_key_allowed');
-  Object.assign(this,{projectUrl,publicKey,onRankings,onStatus,request,Socket,clock});
-  this.api=projectUrl+'/functions/v1/pihera-ranking';this.session=null;this.seq=0;this.queue=Promise.resolve();this.admin=null;this.closed=false;this.ref=0;
+  Object.assign(this,{projectUrl,publicKey,onRankings,onStatus,onSave,request,Socket,clock});
+  this.api=projectUrl+'/functions/v1/pihera-ranking';this.session=null;this.seq=0;this.queue=Promise.resolve();this.admin=null;this.closed=false;this.ref=0;this.pendingSaves=new Map();
  }
  async call(route,body,token){
   const response=await this.request(this.api+'/'+route,{method:body===undefined?'GET':'POST',headers:{apikey:this.publicKey,...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{'X-Pihera-Admin':token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(8000)});
@@ -370,7 +370,7 @@ class PiheraRankingClient {
  scheduleRefresh(){clearTimeout(this.refreshTimer);this.refreshTimer=setTimeout(()=>this.refresh().catch(()=>{}),150)}
  connect(){
   if(!this.closed&&this.poll)return;
-  this.closed=false;this.refresh().catch(()=>{});clearInterval(this.poll);this.poll=setInterval(()=>this.refresh().catch(()=>{}),15000);this.connectSocket();
+  this.closed=false;this.ensureSaveRetry();this.refresh().catch(()=>{});clearInterval(this.poll);this.poll=setInterval(()=>this.refresh().catch(()=>{}),15000);this.connectSocket();
  }
  connectSocket(){
   if(this.closed||!this.Socket)return;
@@ -408,11 +408,40 @@ class PiheraRankingClient {
   },5000);
  }
  stopHeartbeat(){clearInterval(this.heartbeatTimer);this.heartbeatTimer=null}
+ ensureSaveRetry(){
+  if(!this.saveRetryTimer&&this.pendingSaves.size)this.saveRetryTimer=setInterval(()=>this.retryPending(),5000);
+ }
+ async retryPending(){return Promise.all([...this.pendingSaves.values()].map(item=>this.sendPending(item)))}
+ async sendPending(item){
+  if(item.promise)return item.promise;
+  item.promise=(async()=>{
+   let result;
+   try{
+    if(this.clock()>=item.expiresAt){const expired=new Error('save_expired');expired.status=409;throw expired}
+    result=await this.call('finish',item.body);
+    if(!result.accepted){const rejected=new Error('unverified');rejected.status=409;throw rejected}
+   }catch(error){
+    const terminal=error.status===400||error.status===401||error.status===403||error.status===409;
+    if(terminal)this.pendingSaves.delete(item.body.runId);
+    this.onSave({runId:item.body.runId,state:terminal?'rejected':'pending'});
+    return {accepted:false,pending:!terminal};
+   }
+   this.pendingSaves.delete(item.body.runId);
+   this.onSave({runId:item.body.runId,state:'saved'});
+   // A failed board refresh must never turn a confirmed save into a save failure.
+   this.refresh().catch(()=>{});
+   return result;
+  })();
+  try{return await item.promise}finally{
+   item.promise=null;
+   if(!this.pendingSaves.size){clearInterval(this.saveRetryTimer);this.saveRetryTimer=null}
+  }
+ }
  async finish(elapsedMs){
   this.stopHeartbeat();const session=this.session;this.session=null;const pending=this.queue;await pending.catch(()=>{});
   if(!session)return {accepted:false,reason:'no_verified_session'};
-  const result=await this.call('finish',{runId:session.runId,token:session.token,elapsedMs:Math.max(0,Math.round(elapsedMs))});
-  await this.refresh();return result;
+  const item={body:{runId:session.runId,token:session.token,elapsedMs:Math.max(0,Math.round(elapsedMs))},expiresAt:this.clock()+300000,promise:null};
+  this.pendingSaves.set(session.runId,item);this.ensureSaveRetry();return this.sendPending(item);
  }
  async adminLogin(password){
   this.adminLogout();
@@ -426,7 +455,7 @@ class PiheraRankingClient {
   if(!['delete','reset'].includes(action))throw Error('invalid_action');
   const result=await this.call('admin',{action,...(action==='delete'?{studentIds}:{})},this.admin.token);await this.refresh();return result;
  }
- close(){this.closed=true;this.stopHeartbeat();clearInterval(this.poll);this.poll=null;clearInterval(this.socketHeartbeat);clearTimeout(this.refreshTimer);clearTimeout(this.reconnectTimer);this.socket?.close();this.adminLogout()}
+ close(){this.closed=true;this.stopHeartbeat();clearInterval(this.poll);this.poll=null;clearInterval(this.saveRetryTimer);this.saveRetryTimer=null;clearInterval(this.socketHeartbeat);clearTimeout(this.refreshTimer);clearTimeout(this.reconnectTimer);this.socket?.close();this.adminLogout()}
 }
 
 
@@ -500,8 +529,15 @@ class PiheraRankingClient {
   }
   let rankings=loadRankings();
   let gameGeneration=0,startGeneration=0,starting=false,rankedSession=false;
+  let rankingResultRunId=null,rankingResultGeneration=0;
   const rankingClient=new PiheraRankingClient({
     projectUrl:"https://ikmldhnertcidwnbcxtv.supabase.co", publicKey:"sb_publishable_JmINZwPayRcWGWEUCHokMw_QatmjHZH",
+    onSave:event=>{
+      if(event.runId!==rankingResultRunId||rankingResultGeneration!==gameGeneration)return;
+      const pending=event.state==='pending';
+      document.getElementById('rankingSaveRetry').hidden=!pending;
+      document.getElementById('rankingSaveStatus').textContent=event.state==='saved'?'공용 랭킹에 저장했습니다.':pending?'저장 대기 중 · 이 창을 열어두면 최대 5분간 자동으로 재시도합니다.':'플레이 기록을 확인하지 못해 등록되지 않았습니다.';
+    },
     onRankings:records=>{rankings=normalizeRankings(records);persistRankings();renderRankings();},
     onStatus:state=>{for(const label of document.querySelectorAll('[data-ranking-connection]'))label.textContent=state==='online'?'공용 랭킹':state==='record-unverified'?'이번 기록 확인 불가':'연결 끊김 · 최근 기록';}
   });
@@ -591,8 +627,10 @@ class PiheraRankingClient {
     const generation=gameGeneration,seconds=elapsed;
     const message=document.getElementById('rankingSaveStatus');
     if(!rankedSession){message.textContent='서버 연결이 없어 이번 기록은 공용 랭킹에 등록되지 않습니다.';return;}
+    rankingResultRunId=rankingClient.session?.runId;rankingResultGeneration=generation;
+    document.getElementById('rankingSaveRetry').hidden=true;
     message.textContent='공용 랭킹에 기록 저장 중...';
-    try{const result=await rankingClient.finish(Math.round(seconds*1000));if(generation===gameGeneration)message.textContent=result.accepted?'공용 랭킹에 저장했습니다.':'플레이 연결을 확인하지 못해 등록되지 않았습니다.';}
+    try{const result=await rankingClient.finish(Math.round(seconds*1000));if(generation===gameGeneration)message.textContent=result.accepted?'공용 랭킹에 저장했습니다.':result.pending?'저장 대기 중 · 이 창을 열어두면 최대 5분간 자동으로 재시도합니다.':'플레이 연결을 확인하지 못해 등록되지 않았습니다.';}
     catch{if(generation===gameGeneration)message.textContent='기록 저장에 실패했습니다. 연결 상태를 확인해 주세요.';}
   }
   for(const button of document.querySelectorAll('[data-ranking-delete]')) button.onclick=deleteSelectedRankings;
@@ -660,6 +698,11 @@ class PiheraRankingClient {
     rHeldSince = null;
   });
 
+  document.addEventListener('visibilitychange',()=>{
+    lastTime=performance.now();
+    for(const key in keys)delete keys[key];
+    rHeldSince=null;
+  });
   let player, bullets, particles;
   let running = false;
   let lastTime = 0;
@@ -889,7 +932,7 @@ class PiheraRankingClient {
   }
 
   function useDash(){
-    const now=performance.now();
+    const now=elapsed*1000;
     if(!running || now<player.dashReadyAt) return;
     let {dx,dy}=movementDirection();
     if(!dx&&!dy){dx=player.facingX;dy=player.facingY;}
@@ -1338,9 +1381,9 @@ class PiheraRankingClient {
     if(!running) return;
     const frameMs=now-lastTime;
     adaptRendering(frameMs,now);
-    const dt=Math.min(frameMs/1000,.033);
+    const dt=document.hidden?0:Math.max(0,Math.min(frameMs/1000,.033));
     lastTime=now;
-    elapsed=(now-startTime)/1000;
+    elapsed+=dt;
     if(rHeldSince !== null && now-rHeldSince >= 3000){
       endGame();
       return;
@@ -1352,9 +1395,9 @@ class PiheraRankingClient {
     const steps=Math.max(1,Math.ceil(dt/(1/120)));
     for(let step=0;step<steps&&running;step++){
       updatePlayer(dt/steps);
-      updateBullets(dt/steps,now);
+      updateBullets(dt/steps,elapsed*1000);
     }
-    const cooldown=Math.max(0,(player.dashReadyAt-now)/1000);
+    const cooldown=Math.max(0,(player.dashReadyAt-elapsed*1000)/1000);
     setGameText(dashText,cooldown>0?'대시 '+cooldown.toFixed(1)+'초':'대시 READY');
     updateParticles(dt);
 
@@ -1369,7 +1412,7 @@ class PiheraRankingClient {
     ctx.strokeStyle='rgba(124,92,255,.5)';ctx.lineWidth=2;ctx.strokeRect(1,1,W-2,H-2);
     for(const b of bullets) drawBullet(b);
     drawParticles();
-    drawPlayer(now);
+    drawPlayer(elapsed*1000);
     ctx.restore();
     updateEventTextVisibility(fit);
 
@@ -1386,7 +1429,7 @@ class PiheraRankingClient {
     try{const session=await rankingClient.start(studentId);rankedSession=!session.test&&!!session.runId;}catch{}
     if(ticket!==startGeneration)return;
     starting=false;startGameBtn.disabled=false;startGameBtn.textContent='시작';gameGeneration++;
-    document.getElementById('rankingSaveStatus').textContent='';
+    document.getElementById('rankingSaveStatus').textContent='';document.getElementById('rankingSaveRetry').hidden=true;
     resetGame();showScreen(gameScreen);running=true;
     rankingClient.startHeartbeat(()=>elapsed*1000);
     cancelAnimationFrame(animationId);animationId=requestAnimationFrame(gameLoop);
@@ -1421,6 +1464,9 @@ class PiheraRankingClient {
     finally{submit.disabled=false;}
   };
   adminDialog.addEventListener('close',()=>{document.getElementById('rankingAdminPassword').value='';});
+  const saveRetry=document.getElementById('rankingSaveRetry');
+  saveRetry.onclick=async()=>{saveRetry.disabled=true;try{await rankingClient.retryPending()}finally{saveRetry.disabled=false}};
+  window.addEventListener('online',()=>rankingClient.retryPending());
   rankingClient.connect();
   window.addEventListener('pagehide',()=>rankingClient.close());
   window.addEventListener('pageshow',()=>rankingClient.connect());
