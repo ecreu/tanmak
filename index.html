@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Xd1Vbw8TXJyY4qSU1xparAj0skQXFaHUTImoT8qnzYE='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-otFW5p6THin29k0OOgbm5NrePdv8RaZjpXc/bMhgkaI='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -310,7 +310,7 @@
     </div>
 
     <div id="effectStatus" style="position:absolute;left:50%;top:100px;transform:translateX(-50%);z-index:4;text-align:center;color:#ffd35a;font-weight:800;pointer-events:none"></div>
-    <div id="tips">이동: WASD / 방향키 · 대시: SPACE · 무적: 피격 시 자동 (3회, 각 1초)</div>
+    <div id="tips">이동: WASD / 방향키 / 왼쪽 스틱 / 십자키 · 대시: SPACE / A / × · 무적: 피격 시 자동 (3회, 각 1초)</div>
   </section>
 
   <section id="gameOverScreen" class="screen hidden">
@@ -699,6 +699,8 @@ class PiheraRankingClient {
   });
 
   document.addEventListener('visibilitychange',()=>{
+    gamepadIndex = null;
+    gamepadX = gamepadY = 0;
     lastTime=performance.now();
     for(const key in keys)delete keys[key];
     rHeldSince=null;
@@ -748,8 +750,8 @@ class PiheraRankingClient {
   const PLAYER_RADIUS = 14;
   const HIT_RADIUS = PLAYER_RADIUS * 0.9;
   // Temporary tester balance; formal baseline is preserved separately.
-  const BULLET_SPEED_SCALE = 0.85;
-  const BULLET_COUNT_SCALE = 0.82;
+  const BULLET_SPEED_SCALE = 1;
+  const BULLET_COUNT_SCALE = 1;
   const SPAWN_CLEARANCE = 160;
   function safeSpawn(x,y,r=9){
     const dx=x-player.x,dy=y-player.y,minDistance=SPAWN_CLEARANCE+player.r+r;
@@ -772,6 +774,8 @@ class PiheraRankingClient {
   }
 
   function resetGame(){
+    gamepadIndex = null;
+    gamepadX = gamepadY = 0;
     frameTotal=0;frameSamples=0;
     eventGeometry=null;
     stageBanner.classList.remove('show');
@@ -914,12 +918,45 @@ class PiheraRankingClient {
     return true;
   }
 
+  let gamepadIndex = null;
+  let gamepadX = 0, gamepadY = 0, gamepadDashHeld = false;
+
+  function pollGamepad(){
+    gamepadX = gamepadY = 0;
+    const pads = document.hidden ? [] : (navigator.getGamepads?.() || []);
+    const pad = Array.from(pads).find(candidate => candidate?.connected && candidate.mapping === 'standard');
+    if(!pad){
+      gamepadIndex = null;
+      return false;
+    }
+
+    const stickX = pad.axes[0] || 0;
+    const stickY = pad.axes[1] || 0;
+    if(Math.hypot(stickX,stickY) > 0.22){
+      gamepadX = stickX;
+      gamepadY = stickY;
+    }
+    const dpadX = Number(!!pad.buttons[15]?.pressed) - Number(!!pad.buttons[14]?.pressed);
+    const dpadY = Number(!!pad.buttons[13]?.pressed) - Number(!!pad.buttons[12]?.pressed);
+    if(dpadX || dpadY){
+      gamepadX = dpadX;
+      gamepadY = dpadY;
+    }
+
+    const held = !!pad.buttons[0]?.pressed;
+    const dash = gamepadIndex === pad.index && held && !gamepadDashHeld;
+    gamepadIndex = pad.index;
+    gamepadDashHeld = held;
+    return dash;
+  }
+
   function movementDirection(){
     let dx=0,dy=0;
     if(keys['arrowleft']||keys['a']) dx--;
     if(keys['arrowright']||keys['d']) dx++;
     if(keys['arrowup']||keys['w']) dy--;
     if(keys['arrowdown']||keys['s']) dy++;
+    if(!dx && !dy){dx = gamepadX;dy = gamepadY;}
     const length=Math.hypot(dx,dy);
     if(length){ dx/=length; dy/=length; player.facingX=dx; player.facingY=dy; }
     return {dx,dy};
@@ -1390,6 +1427,8 @@ class PiheraRankingClient {
     }
 
     updateDifficulty();
+    if(pollGamepad()) useDash();
+    if(!running) return;
     spawnPatterns(dt);
     // Short simulation steps keep normal movement and fast bullets accurate.
     const steps=Math.max(1,Math.ceil(dt/(1/120)));
