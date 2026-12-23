@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x5NWfIWzKk1soNgx2dqrJihOd0gJh552DKs7L5qczGA='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qABV2B7xMCYGxkeIat3qvdm4uGT8osYyU9nL/0JxnHs='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -905,8 +905,42 @@ class PiheraRankingClient {
     }
   }
 
+  let soundContext = null;
+
+  function unlockSound(){
+    try{
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if(!AudioContext)return;
+      if(!soundContext)soundContext = new AudioContext();
+      if(soundContext.state === 'suspended')soundContext.resume().catch(()=>{});
+    }catch{}
+  }
+
+  function playSound(effect){
+    if(!soundContext || soundContext.state !== 'running')return;
+    try{
+      const hit = effect === 'hit';
+      const now = soundContext.currentTime;
+      const duration = hit ? 0.16 : 0.12;
+      const oscillator = soundContext.createOscillator();
+      const gain = soundContext.createGain();
+      oscillator.type = hit ? 'triangle' : 'sine';
+      oscillator.frequency.setValueAtTime(hit ? 180 : 480,now);
+      oscillator.frequency.exponentialRampToValueAtTime(hit ? 55 : 1400,now+duration);
+      gain.gain.setValueAtTime(0.0001,now);
+      gain.gain.exponentialRampToValueAtTime(0.045,now+0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001,now+duration);
+      oscillator.connect(gain);
+      gain.connect(soundContext.destination);
+      oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+      oscillator.start(now);
+      oscillator.stop(now+duration);
+    }catch{}
+  }
+
   function useBomb(now){
     if(player.shieldsLeft <= 0 || player.testInvincible || now < player.invincibleUntil) return false;
+    playSound('hit');
     player.shieldsLeft--;
     player.invincibleUntil = now + 1000;
     bombText.textContent = '무적 ' + player.shieldsLeft + ' / 3';
@@ -973,6 +1007,7 @@ class PiheraRankingClient {
     if(!running || now<player.dashReadyAt) return;
     let {dx,dy}=movementDirection();
     if(!dx&&!dy){dx=player.facingX;dy=player.facingY;}
+    playSound('blink');
     const direction=worldDirection(dx,dy);
     emitParticle(player.x,player.y,player.color,10);
     player.x=Math.max(player.r,Math.min(W-player.r,player.x+direction.dx*134.4));
@@ -1238,6 +1273,7 @@ class PiheraRankingClient {
 
       if(!invincible && distSquared < hitDist*hitDist && useBomb(now)) invincible = true;
       if(!invincible && distSquared < hitDist*hitDist){
+        playSound('hit');
         emitParticle(player.x,player.y,player.color,24);
         endGame();
         return;
@@ -1462,6 +1498,7 @@ class PiheraRankingClient {
   }
 
   async function startGame(){
+    unlockSound();
     if(starting)return;
     const ticket=++startGeneration;starting=true;startGameBtn.disabled=true;startGameBtn.textContent='연결 중...';
     studentId=studentIdInput.value.trim().normalize('NFC')||'미입력';rankedSession=false;
