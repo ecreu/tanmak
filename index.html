@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-otFW5p6THin29k0OOgbm5NrePdv8RaZjpXc/bMhgkaI='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
+<meta data-pihera-security="v2" http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x5NWfIWzKk1soNgx2dqrJihOd0gJh552DKs7L5qczGA='; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ikmldhnertcidwnbcxtv.supabase.co wss://ikmldhnertcidwnbcxtv.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'" />
 <meta name="referrer" content="no-referrer" />
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
@@ -230,7 +230,7 @@
     <aside class="ranking-board" aria-labelledby="titleScreenHeading">
       <div class="ranking-heading"><h2 id="titleScreenHeading">생존 랭킹</h2><button type="button" class="ranking-tag" data-ranking-unlock>TOP 10</button></div>
       <div class="ranking-scroll"><table class="ranking-table" aria-label="생존 시간 순위">
-        <thead><tr><th scope="col">순위</th><th scope="col">이름</th><th scope="col">버틴 시간</th></tr></thead>
+        <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
         <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
       </table></div>
       <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
@@ -246,11 +246,11 @@
   <section id="setupScreen" class="screen lobby-screen hidden">
     <div class="card">
       <div class="setup-title">플레이 설정</div>
-      <div class="setup-sub">이름과 플레이어 색상을 선택하세요. 20초부터 15초마다 새 패턴 등장 · 110초부터 복합 패턴</div>
+      <div class="setup-sub">학번과 플레이어 색상을 선택하세요. 20초부터 15초마다 새 패턴 등장 · 110초부터 복합 패턴</div>
 
       <div class="field">
-        <label class="label" for="studentId">이름</label>
-        <input id="studentId" type="text" maxlength="20" placeholder="예: 라루" autocomplete="off" />
+        <label class="label" for="studentId">학번</label>
+        <input id="studentId" type="text" inputmode="numeric" maxlength="10" placeholder="예: 20515" />
       </div>
 
       <div class="field">
@@ -266,7 +266,7 @@
     <aside class="ranking-board" aria-labelledby="setupScreenHeading">
       <div class="ranking-heading"><h2 id="setupScreenHeading">생존 랭킹</h2><button type="button" class="ranking-tag" data-ranking-unlock>TOP 10</button></div>
       <div class="ranking-scroll"><table class="ranking-table" aria-label="생존 시간 순위">
-        <thead><tr><th scope="col">순위</th><th scope="col">이름</th><th scope="col">버틴 시간</th></tr></thead>
+        <thead><tr><th scope="col">순위</th><th scope="col">학번</th><th scope="col">버틴 시간</th></tr></thead>
         <tbody data-ranking-body><tr><td colspan="3" class="ranking-empty">아직 등록된 기록이 없어요.</td></tr></tbody>
       </table></div>
       <p class="ranking-connection" data-ranking-connection>공용 랭킹 연결 중...</p>
@@ -316,7 +316,7 @@
   <section id="gameOverScreen" class="screen hidden">
     <div class="card">
       <div class="result-title">GAME OVER</div>
-      <div class="result-sub" id="resultStudent">이름 -</div>
+      <div class="result-sub" id="resultStudent">학번 -</div>
       <p id="rankingSaveStatus" role="status"></p><button id="rankingSaveRetry" type="button" class="ghost" hidden>기록 저장 재시도</button>
       <div class="stats">
         <div class="stat"><span>최종 점수</span><strong id="finalScore">0</strong></div>
@@ -360,7 +360,7 @@ class PiheraRankingClient {
   try{
    const result=await this.call('top');if(!Array.isArray(result.rankings))throw Error('invalid_ranking_response');
    const best=new Map();for(const row of result.rankings){
-    if(!row||typeof row.studentId!=='string'||!/^[^\u0000-\u001f\u007f<>]{1,20}$/u.test(row.studentId)||row.studentId==='00000'||!Number.isSafeInteger(row.survivalMs)||row.survivalMs<0||row.survivalMs>86400000)continue;
+    if(!row||typeof row.studentId!=='string'||!/^[0-9]{1,10}$/.test(row.studentId)||row.studentId==='00000'||!Number.isSafeInteger(row.survivalMs)||row.survivalMs<0||row.survivalMs>86400000)continue;
     if(!best.has(row.studentId)||best.get(row.studentId).survivalMs<row.survivalMs)best.set(row.studentId,row);
    }
    const rows=[...best.values()].sort((a,b)=>b.survivalMs-a.survivalMs||a.studentId.localeCompare(b.studentId)).slice(0,10);
@@ -390,7 +390,7 @@ class PiheraRankingClient {
   if(typeof studentId==='string')studentId=studentId.trim().normalize('NFC');
   this.stopHeartbeat();this.session=null;this.seq=0;this.queue=Promise.resolve();
   if(studentId==='00000')return {test:true};
-  if(typeof studentId!=='string'||!/^[^\u0000-\u001f\u007f<>]{1,20}$/u.test(studentId))throw Error('invalid_student');
+  if(typeof studentId!=='string'||!/^[0-9]{1,10}$/.test(studentId))throw Error('invalid_student');
   const result=await this.call('start',{studentId});
   if(typeof result.runId!=='string'||!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('invalid_session_response');
   this.session=result;return result;
@@ -516,7 +516,7 @@ class PiheraRankingClient {
     const best=new Map();
     if(!Array.isArray(records)) return [];
     for(const row of records){
-      if(!row || typeof row.studentId!=='string' || !/^[^\u0000-\u001f\u007f<>]{1,20}$/u.test(row.studentId) || row.studentId==='00000' ||
+      if(!row || typeof row.studentId!=='string' || !/^[0-9]{1,10}$/.test(row.studentId) || row.studentId==='00000' ||
         typeof row.seconds!=='number' || !Number.isFinite(row.seconds) || row.seconds<0) continue;
       if(!best.has(row.studentId) || row.seconds>best.get(row.studentId).seconds)
         best.set(row.studentId,{studentId:row.studentId,seconds:row.seconds});
@@ -606,7 +606,7 @@ class PiheraRankingClient {
         const label=document.createElement('label'), checkbox=document.createElement('input'), number=document.createElement('span');
         label.className='ranking-select';checkbox.type='checkbox';
         checkbox.dataset.rankingSelect='';checkbox.dataset.studentId=entry.studentId;
-        checkbox.setAttribute('aria-label',entry.studentId+' 이름 기록 선택');
+        checkbox.setAttribute('aria-label',entry.studentId+' 학번 기록 선택');
         checkbox.checked=selectedRankings.has(entry.studentId);
         checkbox.onchange=()=>{
           if(checkbox.checked) selectedRankings.add(entry.studentId);
@@ -1485,7 +1485,7 @@ class PiheraRankingClient {
       finalScore.textContent=Math.floor(score).toLocaleString();
       finalTime.textContent=elapsed.toFixed(2)+'초';
       finalGraze.textContent=grazeCount+'회';
-      resultStudent.textContent='이름 ' + studentId;
+      resultStudent.textContent='학번 ' + studentId;
       showScreen(gameOverScreen);
     },120);
   }
